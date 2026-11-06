@@ -6,7 +6,9 @@ The services are ``elasticsearch``, ``mcp``, ``milvus`` and ``redis``::
 
     redis = await perceivo.cluster.redis.connect()
     mcp = await perceivo.cluster.mcp.connect()
-    tools = await mcp.list_tools()
+
+MCP tool listing and invocation are currently unavailable: the gateway returns 503
+on list and invoke. MCP server start, stop and status still work.
 
 Each handle is a module and cannot be called, so a call site that forgets
 ``.connect`` fails immediately. The service set is derived from

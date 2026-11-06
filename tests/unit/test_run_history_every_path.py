@@ -16,7 +16,6 @@ from perceivo._cli import main as cli
 from perceivo.orchestration._builder._project_io import load as load_project
 from perceivo.runner import run_component, run_orchestration, run_stream
 from perceivo.runner.history import RunHistory
-from perceivo.types.errors import ConfigurationError
 
 UTF8 = "utf-8"
 TOOL_SCRIPT = "tool.py"
@@ -191,11 +190,12 @@ def _break(project: Path) -> None:
     (project / GRAPH_FILE).write_text(yaml.safe_dump(graph), encoding=UTF8)
 
 
-async def test_a_run_that_raises_writes_one_failed_record(project):
+async def test_a_run_that_fails_to_compile_writes_one_failed_record(project):
     _break(project)
-    target = str(project)
-    with pytest.raises(ConfigurationError, match=MISSING_NODE):
-        await run_orchestration(target)
+    # A compile refusal is reported as a failed result, not raised.
+    result = await run_orchestration(str(project))
+    assert not result.success
+    assert MISSING_NODE in result.error
     records = _records(project)
     assert [(record["success"], record["kind"]) for record in records] == [(False, ORCHESTRATION)]
     assert MISSING_NODE in records[0]["error"]

@@ -1,273 +1,188 @@
 """``validate_port_rules``: how many ports of which kind each component type may
 declare.
 
-Split out of ``test_cov_validators_core.py``
-along the banner comment that was already there. The engine itself moved at the
-same time, from ``perceivo/validator/manifest.py`` to
-``perceivo/validator/_port_rules.py``.
-
-The import stays on ``perceivo.validator._manifest`` deliberately. That module
-re-exports ``validate_port_rules`` and the re-exported spelling is what
-``SURFACE_LOCK.json`` records as the public one, so reaching the function by the
-locked name is what makes this file notice if the re-export is ever dropped.
-
-The budgets these tests assert are transcribed from the platform's per-type port
-budget; ``tests/unit/test_manifest_port_sections.py`` checks
-the table's shape, and this file checks what the table does.
+The budgets are the platform's own ``ORCHESTRATION_PORT_RULES``, read from the
+vendored platform validator, and every message is the platform's wording
+("X requires N 'pt' ports; found M." / "X allows a-b 'pt' ports; found M.").
+There is no SDK copy of the table and no SDK-only rule: a rule the platform
+does not apply would refuse locally what the platform accepts, and a missing one
+would pass locally what it refuses. ``tests/unit/test_manifest_port_sections.py``
+checks the table's shape; this file checks what the table does.
 """
 
 from __future__ import annotations
 
-from perceivo.validator._component_tables import unknown_component_type_message
-from perceivo.validator._port_rules import validate_port_rules
+import pytest
 
-# ===========================================================================
-# manifest.validate_port_rules
-# ===========================================================================
+from perceivo.validator._port_rules import validate_port_rules
 
 
 def _in(**extra):
-    d = {"direction": "IN"}
-    d.update(extra)
-    return d
+    return {"direction": "IN", **extra}
 
 
 def _out(**extra):
-    d = {"direction": "OUT"}
-    d.update(extra)
-    return d
+    return {"direction": "OUT", **extra}
 
 
-def _external_in():
-    return {"port_type": "external_in"}
+EXTERNAL_IN = {"port_type": "external_in"}
+EXTERNAL_OUT = {"port_type": "external_out"}
+POLICY = {"port_type": "policy"}
+STATE = {"port_type": "state"}
+AGENT_OUT = (
+    "AGENT requires 0 'out' ports (agents don't branch; use Pass-through mode to chain,"
+    " or a 2-state FSM to cascade); found 1."
+)
 
 
-def _external_out():
-    return {"port_type": "external_out"}
+def _messages(component_type, ports, **kwargs):
+    return [c.message for c in validate_port_rules(component_type, ports, **kwargs)]
 
 
-def test_port_rules_start_ok():
-    # A START is entered from outside the orchestration: 1 EXTERNAL_IN, 1 OUT,
-    # and no inbound data port (the platform's per-type port budget).
-    assert validate_port_rules("START", [_out(), _external_in()]) == []
+@pytest.mark.parametrize(
+    ("component_type", "ports"),
+    [
+        ("START", [_out(), EXTERNAL_IN]),
+        ("END", [_in(), EXTERNAL_OUT]),
+        ("AGENT", [_in()]),
+        ("AGENT", [{"port_type": "in"}]),
+        ("FSM", [_in(), POLICY, STATE, STATE]),
+        ("FSM", [_in(), POLICY, *[STATE] * 50]),
+        ("ADAPTER", [_in()]),
+        ("REVIEW", [_in()]),
+        ("TOOL", [_in()]),
+        ("POLICY", [_in()]),
+    ],
+    ids=[
+        "start",
+        "end",
+        "agent",
+        "agent-by-port-type",
+        "fsm",
+        "fsm-50-states",
+        "adapter",
+        "review",
+        "tool",
+        "policy",
+    ],
+)
+def test_ports_inside_the_budget_pass(component_type, ports):
+    assert _messages(component_type, ports) == []
 
 
-def test_port_rules_start_wrong_out_count():
-    checks = validate_port_rules("START", [_out(), _out(), _external_in()])
-    assert checks
-    assert "START must have exactly 1 OUT" in checks[0].message
+@pytest.mark.parametrize(
+    ("component_type", "ports", "expected"),
+    [
+        ("START", [_out(), _out(), EXTERNAL_IN], ["START requires 1 'out' ports; found 2."]),
+        ("START", [_out(), EXTERNAL_IN, _in()], ["START requires 0 'in' ports; found 1."]),
+        ("START", [_out()], ["START requires 1 'external_in' ports; found 0."]),
+        ("END", [_in(), EXTERNAL_OUT, _out()], ["END requires 0 'out' ports; found 1."]),
+        (
+            "END",
+            [],
+            [
+                "END requires 1 'in' ports; found 0.",
+                "END requires 1 'external_out' ports; found 0.",
+            ],
+        ),
+        ("AGENT", [], ["AGENT requires 1 'in' ports; found 0."]),
+        # An AGENT has no out port: it chains in Pass-through mode.
+        ("AGENT", [_in(), _out()], [AGENT_OUT]),
+        ("AGENT", [{"port_type": "in"}, {"port_type": "out"}], [AGENT_OUT]),
+        ("AGENT", [_in(), POLICY], ["AGENT requires 0 'policy' ports; found 1."]),
+        # Owner, 10-25: an FSM has no out port; a POLICY one agent OR one tool port.
+        ("FSM", [_in(), POLICY, _out()], ["FSM requires 0 'out' ports; found 1."]),
+        (
+            "POLICY",
+            [_in(), {"port_type": "agent"}, {"port_type": "tool"}],
+            ["POLICY may declare one 'agent' port or one 'tool' port, never both; found 2."],
+        ),
+        (
+            "POLICY",
+            [_in(), {"port_type": "tool"}, {"port_type": "tool"}],
+            ["POLICY allows 0-1 'tool' ports; found 2."],
+        ),
+        ("FSM", [_in(), POLICY, *[STATE] * 51], ["FSM allows 0-50 'state' ports; found 51."]),
+        (
+            "FSM",
+            [],
+            [
+                "FSM requires 1 'in' ports; found 0.",
+                "FSM requires 1 'policy' ports; found 0.",
+            ],
+        ),
+        ("FSM", [_in()], ["FSM requires 1 'policy' ports; found 0."]),
+        ("ADAPTER", [_in(), _out()], ["ADAPTER requires 0 'out' ports; found 1."]),
+        ("ADAPTER", [], ["ADAPTER requires 1 'in' ports; found 0."]),
+        # An ADAPTER transforms and has one port; routing is an FSM's.
+        (
+            "ADAPTER",
+            [_in(), STATE],
+            [
+                "ADAPTER requires 0 'state' ports (an ADAPTER transforms; route with an "
+                "FSM+POLICY); found 1."
+            ],
+        ),
+        ("REVIEW", [_in(), _in()], ["REVIEW requires 1 'in' ports; found 2."]),
+        (
+            "REVIEW",
+            [_in(), {"port_type": "policy", "direction": "IN"}],
+            ["REVIEW requires 0 'policy' ports; found 1."],
+        ),
+        (
+            "TOOL",
+            [_out()],
+            [
+                "TOOL requires 1 'in' ports; found 0.",
+                "TOOL requires 0 'out' ports; found 1.",
+            ],
+        ),
+        ("TOOL", [_in(), _out()], ["TOOL requires 0 'out' ports; found 1."]),
+        ("POLICY", [_in(), _out()], ["POLICY requires 0 'out' ports; found 1."]),
+        ("POLICY", [], ["POLICY requires 1 'in' ports; found 0."]),
+    ],
+)
+def test_ports_outside_the_budget_get_the_platforms_message(component_type, ports, expected):
+    assert _messages(component_type, ports) == expected
 
 
-def test_port_rules_start_rejects_an_in_port():
-    """The gap that left 46 seeded START components judged by nothing.
-
-    A ``_rule_start`` that checks only ``out`` lets a START carry any number
-    of inbound data ports and still validate locally -- then fail on import,
-    where the platform budgets ``in`` at 0.
-    """
-    checks = validate_port_rules("START", [_out(), _external_in(), _in()])
-    assert [c.message for c in checks] == [
-        "START must have exactly 2 ports (EXTERNAL_IN and OUT), found 3"
-    ]
-
-
-def test_port_rules_start_requires_an_external_in_port():
-    checks = validate_port_rules("START", [_out()])
-    assert any("START must have exactly 1 EXTERNAL_IN" in c.message for c in checks), [
-        c.message for c in checks
-    ]
-
-
-def test_port_rules_end_ok():
-    # An END returns through its EXTERNAL_OUT port, not a data OUT port.
-    assert validate_port_rules("END", [_in(), _external_out()]) == []
-
-
-def test_port_rules_end_rejects_an_out_port():
-    """One seeded END declared an OUT port that was never created.
-
-    ``_rule_end`` checked only ``in``, so the phantom survived in
-    ``company-policy-chatbot.json`` until the rules were rebuilt from the
-    platform's table.
-    """
-    checks = validate_port_rules("END", [_in(), _external_out(), _out()])
-    assert [c.message for c in checks] == [
-        "END must have exactly 2 ports (IN and EXTERNAL_OUT), found 3"
-    ]
-
-
-def test_port_rules_end_wrong_in_count():
+def test_every_finding_is_a_port_rule_error_numbered_in_order():
     checks = validate_port_rules("END", [])
-    assert checks
-    assert "END must have exactly 1 IN" in checks[0].message
+    assert [(c.id, c.severity) for c in checks] == [
+        ("PORT-RULE-001", "error"),
+        ("PORT-RULE-002", "error"),
+    ]
 
 
-def test_port_rules_agent_ok():
-    assert validate_port_rules("AGENT", [_in(), _out()]) == []
+def test_review_ports_follow_the_platforms_single_budget_table():
+    """REVIEW takes exactly one ``in`` port and no ``out`` or ``review`` port.
 
-
-def test_port_rules_agent_missing_in():
-    checks = validate_port_rules("AGENT", [_out()])
-    assert any("AGENT must have exactly 1 IN" in c.message for c in checks)
-
-
-def test_port_rules_agent_too_many_out():
-    # AGENT out is capped at one, matching the server; two OUT ports error.
-    ports = [_in(), _out(), _out()]
-    checks = validate_port_rules("AGENT", ports)
-    assert any("at most 1 OUT" in c.message for c in checks)
-
-
-def test_port_rules_agent_with_policy_port_errors():
-    ports = [_in(), {"port_type": "policy"}]
-    checks = validate_port_rules("AGENT", ports)
-    assert any("cannot have POLICY ports" in c.message for c in checks)
-
-
-def test_port_rules_fsm_ok():
-    # 1 IN + 1 POLICY + up to 50 state ports. No OUT port.
-    ports = [_in(), {"port_type": "policy"}, *[{"port_type": "state"} for _ in range(5)]]
-    assert validate_port_rules("FSM", ports) == []
-
-
-def test_port_rules_fsm_rejects_any_out_port():
-    """The SDK allowed an FSM five OUT ports; the platform allows none.
-
-    The platform's per-type port budget allows an FSM no OUT port, and 0 of the
-    26 FSM components the platform seeds declares one. An ``at most 5`` rule would be
-    looser than the server, which is the one direction a local validator must
-    never drift: it turns a local pass into a 422 after the author pushes.
+    The platform's save-time checks and VAL-PORT-RULES read one table, so the SDK
+    budgets REVIEW by that table too. The REVIEW contract moved the answers onto
+    the IN port, so the table no longer allows a ``review`` port.
     """
-    ports = [_in(), {"port_type": "policy"}, _out()]
-    checks = validate_port_rules("FSM", ports)
-    assert [c.message for c in checks] == [
-        "FSM cannot have OUT ports (an FSM's result leaves through "
-        "FsmOutput.response_data) (found 1)"
+    assert _messages("REVIEW", [_in()]) == []
+    assert _messages("REVIEW", [_in(), {"port_type": "review"}]) == [
+        "REVIEW requires 0 'review' ports; found 1."
+    ]
+    assert _messages("REVIEW", [_in(), _out()]) == ["REVIEW requires 0 'out' ports; found 1."]
+    assert _messages("REVIEW", []) == ["REVIEW requires 1 'in' ports; found 0."]
+
+
+def test_fsm_states_are_accepted_and_ignored():
+    # The platform has no rule tying an FSM's state ports to a state list.
+    ports = [_in(), POLICY, STATE]
+    assert _messages("FSM", ports, fsm_states=["s1", "s2"]) == []
+
+
+def test_a_direction_the_platform_does_not_store_is_refused():
+    assert _messages("AGENT", [_in(), {"direction": "in", "key": "x", "port_type": "tool"}]) == [
+        "Port 'x' declares direction 'in'; the platform accepts only 'IN' or 'OUT'"
     ]
 
 
-def test_port_rules_fsm_allows_fifty_state_ports_and_rejects_fifty_one():
-    base = [_in(), {"port_type": "policy"}]
-    assert validate_port_rules("FSM", base + [{"port_type": "state"}] * 50) == []
-    checks = validate_port_rules("FSM", base + [{"port_type": "state"}] * 51)
-    assert any("at most 50 STATE ports (found 51)" in c.message for c in checks), [
-        c.message for c in checks
-    ]
-
-
-def test_port_rules_adapter_ok_and_rejects_an_out_port():
-    """ADAPTER had no handler at all, so 10 seeded manifests went unjudged."""
-    assert validate_port_rules("ADAPTER", [_in()]) == []
-    assert validate_port_rules("ADAPTER", [_in(), {"port_type": "state"}]) == []
-    checks = validate_port_rules("ADAPTER", [_in(), _out()])
-    assert any("ADAPTER cannot have OUT ports" in c.message for c in checks), [
-        c.message for c in checks
-    ]
-
-
-def test_port_rules_adapter_requires_exactly_one_in_port():
-    checks = validate_port_rules("ADAPTER", [])
-    assert any("ADAPTER must have exactly 1 IN port (found 0)" in c.message for c in checks)
-
-
-def test_port_rules_review_takes_one_in_port_and_nothing_outbound():
-    """The platform creates a REVIEW only with exactly one IN port and no port
-    directed OUT, whatever its type: a ``review`` port is OUT by default."""
-    assert validate_port_rules("REVIEW", [_in()]) == []
-    assert [c.message for c in validate_port_rules("REVIEW", [])] == [
-        "REVIEW must have exactly 1 IN port (found 0)"
-    ]
-    checks = validate_port_rules("REVIEW", [_in(), _out(), {"port_type": "review"}])
-    assert [c.message for c in checks] == [
-        "REVIEW must have NO OUT port (found 2). Its IN port is bidirectional -- the "
-        "survey response returns through the same port. A declared OUT port cannot be "
-        "connected to anything, because REVIEW calls no other component."
-    ]
-    checks = validate_port_rules("REVIEW", [_in(), _in()])
-    assert [c.message for c in checks] == ["REVIEW must have exactly 1 IN port (found 2)"]
-
-
-def test_port_rules_review_rejects_a_policy_port():
-    checks = validate_port_rules("REVIEW", [_in(), {"port_type": "policy", "direction": "IN"}])
-    assert any("REVIEW cannot have POLICY ports" in c.message for c in checks), [
-        c.message for c in checks
-    ]
-
-
-def test_port_rules_layer_is_not_fsm():
-    # LAYER does not normalize to FSM: it is refused as a type the SDK does not create.
-    checks = validate_port_rules("LAYER", [_in()])
-    assert [c.message for c in checks] == [unknown_component_type_message("LAYER")]
-
-
-def test_port_rules_fsm_missing_in_and_policy():
-    # The platform stops at its first refusal, so each is reported alone.
-    checks = validate_port_rules("FSM", [])
-    assert [c.message for c in checks] == ["FSM must have exactly 1 IN port (found 0)"]
-    checks = validate_port_rules("FSM", [_in()])
-    assert [c.message for c in checks] == ["FSM must have exactly 1 POLICY port (found 0)"]
-
-
-def test_port_rules_fsm_state_count_mismatch():
-    ports = [
-        _in(),
-        {"port_type": "policy"},
-        {"port_type": "state"},
-    ]
-    checks = validate_port_rules("FSM", ports, fsm_states=["s1", "s2"])
-    assert any("state ports" in c.message for c in checks)
-
-
-def test_port_rules_fsm_state_count_match_no_error():
-    ports = [
-        _in(),
-        {"port_type": "policy"},
-        {"port_type": "state"},
-        {"port_type": "state"},
-    ]
-    checks = validate_port_rules("FSM", ports, fsm_states=["s1", "s2"])
-    assert checks == []
-
-
-def test_port_rules_tool_ok():
-    # TOOL cannot have OUT ports (tools don't return artifacts), so a lone IN is valid.
-    assert validate_port_rules("TOOL", [_in()]) == []
-
-
-def test_port_rules_tool_missing_in():
-    checks = validate_port_rules("TOOL", [_out()])
-    assert any("TOOL must have exactly 1 IN" in c.message for c in checks)
-
-
-def test_port_rules_tool_any_out_errors():
-    # TOOL out is capped at zero, matching the server; even one OUT errors.
-    ports = [_in(), _out()]
-    checks = validate_port_rules("TOOL", ports)
-    assert any("TOOL cannot have OUT ports" in c.message for c in checks)
-
-
-def test_port_rules_policy_ok():
-    assert validate_port_rules("POLICY", [_in()]) == []
-
-
-def test_port_rules_policy_rejects_any_out_port():
-    checks = validate_port_rules("POLICY", [_in(), _out()])
-    assert [c.message for c in checks] == ["POLICY cannot have OUT ports"]
-
-
-def test_port_rules_policy_missing_in():
-    checks = validate_port_rules("POLICY", [])
-    assert any("POLICY must have exactly 1 IN" in c.message for c in checks)
-
-
-def test_port_rules_port_type_lowercase_in_out():
-    # Ports can also be identified via port_type "in"/"out".
-    ports = [{"port_type": "in"}, {"port_type": "out"}]
-    assert validate_port_rules("AGENT", ports) == []
-
-
-def test_port_rules_unbudgeted_type_no_count_checks():
+def test_an_unbudgeted_type_gets_no_count_rule():
     """A type the platform creates but declines to budget gets no count rule here
     either; inventing a budget for it would reject components the platform accepts.
     """
-    assert validate_port_rules("FEATURE", [_in(), _in(), _out()]) == []
+    assert _messages("FEATURE", [_in(), _in(), _out()]) == []

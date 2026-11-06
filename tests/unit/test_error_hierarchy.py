@@ -80,7 +80,9 @@ UNROOTED_BUILTINS = frozenset({"ValueError", "RuntimeError", "KeyError"})
 #: The import file-name and sidecar refusals (``_bundle/_file_names.py``,
 #: ``_bundle/_component_sidecar.py``) are rooted: ``UnsafeFileNameError``,
 #: ``PathTraversalError`` and ``BundleConfigError``, all still ``ValueError``.
-BARE_RAISE_BUDGET = 111
+BARE_RAISE_BUDGET = 109
+
+VENDORED = SDK_ROOT / "validator" / "_platform"
 
 
 def _bare_raises() -> collections.Counter[str]:
@@ -92,6 +94,11 @@ def _bare_raises() -> collections.Counter[str]:
     """
     per_file: collections.Counter[str] = collections.Counter()
     for path in sorted(SDK_ROOT.rglob("*.py")):
+        # The vendored platform validator is a byte-pinned copy of platform code
+        # (scripts/sync_platform_validator.py); its raises are the platform's and
+        # cannot be changed here, so it is outside this SDK ratchet.
+        if VENDORED in path.parents:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Raise) or node.exc is None:

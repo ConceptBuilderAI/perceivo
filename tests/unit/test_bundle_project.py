@@ -280,7 +280,7 @@ def test_import_of_the_same_bundle_with_a_script_succeeds(tmp_path):
     bundle["components"]["comp_3"]["script"] = (
         "import perceivo\n"
         "@perceivo.agent\n"
-        "async def run(i): return perceivo.primitives.AgentOutput(artifact=i.artifact)\n"
+        'async def run(i): return perceivo.primitives.AgentOutput(artifact=i.artifact, conversation_log="")\n'
     )
     source = tmp_path / "bundle.json"
     source.write_text(json.dumps(bundle), encoding="utf-8")

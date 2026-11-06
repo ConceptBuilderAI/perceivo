@@ -53,7 +53,7 @@ class C:
         data = dict(inp.request_data or {{}})
         data["path"] = list(data.get("path", [])) + ["{tag}"]
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="{tag}"),
-                           response_data=data)
+                           response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -435,7 +435,7 @@ _EMPTY_RESPONSE = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=inp.artifact, response_data={})
+        return AgentOutput(artifact=inp.artifact, response_data={}, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -443,7 +443,7 @@ _SAW = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=inp.artifact, response_data={"saw": dict(inp.request_data)})
+        return AgentOutput(artifact=inp.artifact, response_data={"saw": dict(inp.request_data)}, conversation_log="")
 ENTRY_CLASS = "C"
 """
 

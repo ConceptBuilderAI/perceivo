@@ -15,13 +15,12 @@ therefore part of the component's identity, and the ``comp_N`` dedup key is
 differently from the manifest's is a second port, so a START or END whose node
 renames its external port is refused with the platform's own message.
 
-A ``MAINFLOW`` edge whose source is an AGENT or TOOL node's ``out`` port is
-rejected by the platform (``VAL-MAINFLOW-OUT-001``). Such an edge is translated
-at export time: the next hop is written to the source node's
-``config.mainflow_target_node_ref``, the edge is dropped, and the orphaned
-out-port is removed from the ``ports`` list and from the component
-(``._mainflow_ports``). The reader re-adds the mainflow edge from that config,
-so a files→bundle→files round trip is functionally stable.
+A Pass-through node with no declared out port hands on through a placement-only
+out port the project marks ``virtual``. A ``MAINFLOW`` edge from such a port is
+written as the source node's ``config.mainflow_target_node_ref`` and the port is
+dropped, as the platform stores the hop (``._mainflow_edges``). The reader re-adds
+the edge from that config, so a files→bundle→files round trip is functionally
+stable.
 
 Nested-orchestration nodes (``component_type ORCHESTRATION``) keep their place in
 ``nodes`` and carry an ``orchestration_ref`` into the sibling ``orchestrations``
@@ -40,14 +39,17 @@ from typing import Any
 import yaml
 
 from perceivo._bundle._component_references import component_base
-from perceivo._bundle._mainflow_ports import retire_translated_out_ports
+from perceivo._bundle._legacy_mainflow import rewrite_legacy_in_sourced_hops
+from perceivo._bundle._local_secrets import strip_local_bindings
+from perceivo._bundle._mainflow_edges import _port_info_by_id as _port_info_by_id
+from perceivo._bundle._mainflow_edges import (
+    _translate_mainflow_edges as _translate_mainflow_edges,
+)
 from perceivo._bundle._node_refs import canonical_node_config
 from perceivo._bundle._orchestration_meta import export_metadata
 from perceivo._bundle._port_consistency import (
-    absorb_synthesized_target,
     reject_terminal_port_shape,
     reject_undeclared_ports,
-    set_mainflow_target,
 )
 from perceivo._bundle.component import (
     _COMPONENT_PROJECT_EXCLUDED,
@@ -69,10 +71,6 @@ from perceivo._bundle.schema import (
     NestedOrchestrationError as NestedOrchestrationError,
 )
 from perceivo._internal.paths import resolve_within_project
-
-# Node types whose ``out`` mainflow edge the server rejects and that we instead
-# encode via ``config.mainflow_target_node_ref``.
-_MAINFLOW_CONFIG_TYPES = frozenset({"AGENT", "TOOL"})
 
 
 def _direction_upper(port: dict[str, Any]) -> str:
@@ -191,66 +189,6 @@ def _load_orchestration_yaml(project: Path, ancestors: tuple[Path, ...]) -> dict
     return yaml.safe_load(read_text(orch_file)) or {}
 
 
-def _port_info_by_id(raw_ports: list[dict[str, Any]]) -> dict[str, tuple[str, str, str, str]]:
-    """Port lookup: sdk port id -> (node_id, key, direction, port_type)."""
-    port_info: dict[str, tuple[str, str, str, str]] = {}
-    for port in raw_ports:
-        port_info[str(port.get("id"))] = (
-            str(port.get("node_id") or ""),
-            str(port.get("key") or port.get("name") or ""),
-            _direction_upper(port),
-            str(port.get("port_type") or ""),
-        )
-    return port_info
-
-
-def _translate_mainflow_edges(
-    raw_edges: list[dict[str, Any]],
-    port_info: dict[str, tuple[str, str, str, str]],
-    node_type: dict[str, str],
-    node_config: dict[str, dict[str, Any] | None],
-    raw_ports: list[dict[str, Any]],
-) -> tuple[list[tuple[str, str, str]], set[str]]:
-    """Translate an AGENT/TOOL ``out`` MAINFLOW edge into ``config.mainflow_target_node_ref``.
-
-    The platform rejects such an edge (``VAL-MAINFLOW-OUT-001``). The next hop is
-    written to the source node's config (mutating *node_config*), the edge is
-    dropped, and the orphaned out-port is dropped. This runs before the components
-    dict is built, so a dropped out-port is never carried onto the component
-    definition.
-
-    A MAINFLOW edge leaving a reader-synthesized port takes the same route whatever
-    the node's type, and every synthesized port is dropped even when no edge
-    references it.
-
-    Returns:
-        The kept ``(source_id, target_id, kind)`` edges and the dropped port ids.
-    """
-    kept_edges: list[tuple[str, str, str]] = []
-    synthesized = {str(p.get("id")) for p in raw_ports if p.get("virtual")}
-    dropped_out_ports: set[str] = set(synthesized)
-    for edge in raw_edges:
-        kind = str(edge.get("kind") or "MAINFLOW")
-        s_id = str(edge.get("source_port_id"))
-        t_id = str(edge.get("target_port_id"))
-        s_info = port_info.get(s_id)
-        t_info = port_info.get(t_id)
-        if s_info is None or t_info is None:
-            continue  # references an unknown/virtual port
-        s_node, _, _, s_ptype = s_info
-        if kind == "MAINFLOW" and (
-            s_id in synthesized
-            or (node_type.get(s_node) in _MAINFLOW_CONFIG_TYPES and s_ptype == "out")
-        ):
-            set_mainflow_target(node_config, s_node, t_info[0])
-            dropped_out_ports.add(s_id)
-            continue
-        if absorb_synthesized_target(node_config, s_node, t_id, t_info[0], kind, synthesized):
-            continue
-        kept_edges.append((s_id, t_id, kind))
-    return kept_edges, dropped_out_ports
-
-
 def _ports_by_node(
     raw_ports: list[dict[str, Any]], dropped_out_ports: set[str]
 ) -> dict[str, list[dict[str, Any]]]:
@@ -307,7 +245,8 @@ def _component_refs(
         script = node.get("script")
         manifest = node.get("manifest")
         ref = ""
-        if script:
+        # A REVIEW has no script: its manifest is the component.
+        if script or (manifest and node_type.get(nid) == "REVIEW"):
             files_key = (str(script), str(manifest or ""))
             base = component_base(project, nid, script, manifest, files_key, parsed_by_files)
             base = restore_component_export_data(base, node)
@@ -379,13 +318,20 @@ def _export_ports(
 def _export_edges(
     kept_edges: list[tuple[str, str, str]], port_index: dict[str, int]
 ) -> list[EdgeExportData]:
-    """Edges by port index, skipping any that reference an unknown/dropped port."""
+    """Edges by port index; raise on an edge whose port is not exported.
+
+    Skipping it would publish a bundle without an edge the author drew.
+    """
     edges: list[EdgeExportData] = []
     for s_id, t_id, kind in kept_edges:
         s = port_index.get(s_id)
         t = port_index.get(t_id)
         if s is None or t is None:
-            continue
+            missing = s_id if s is None else t_id
+            raise BundleConfigError(
+                f"{kind} edge {s_id!r} -> {t_id!r} names port {missing!r}, which the "
+                "bundle does not export; the edge would be dropped from the bundle"
+            )
         edges.append(EdgeExportData(source_port_index=s, target_port_index=t, edge_kind=kind))
     return edges
 
@@ -433,20 +379,22 @@ def _build_export(project: Path, ancestors: tuple[Path, ...]) -> OrchestrationEx
         str(node.get("id") or ""): str(node.get("component_type") or "").upper()
         for node in raw_nodes
     }
-    # Per-node config copies so mainflow translation never mutates the source
-    # YAML dicts.
+    raw_ports, raw_edges = rewrite_legacy_in_sourced_hops(node_type, raw_ports, raw_edges)
+    # Per-node config copies so writing a hop into config never mutates the
+    # source YAML dicts.
     node_config: dict[str, dict[str, Any] | None] = {}
     for node in raw_nodes:
         config = node.get("config")
         if config is not None and not isinstance(config, dict):
             raise BundleConfigError(f"Node {node.get('id')!r} config must be mapping or null")
-        node_config[str(node.get("id") or "")] = canonical_node_config(
-            dict(config) if config is not None else None
+        # A by-name local secret binding is not a platform secret id.
+        node_config[str(node.get("id") or "")] = strip_local_bindings(
+            canonical_node_config(dict(config) if config is not None else None)
         )
 
     port_info = _port_info_by_id(raw_ports)
     kept_edges, dropped_out_ports = _translate_mainflow_edges(
-        raw_edges, port_info, node_type, node_config, raw_ports
+        raw_edges, port_info, node_config, raw_ports
     )
     ports_by_node = _ports_by_node(raw_ports, dropped_out_ports)
     manifest_ports: dict[str, list[PortExportData]] = {}
@@ -454,7 +402,6 @@ def _build_export(project: Path, ancestors: tuple[Path, ...]) -> OrchestrationEx
         project, ancestors, raw_nodes, node_type, ports_by_node, manifest_ports
     )
     ports, port_index = _export_ports(raw_ports, dropped_out_ports)
-    retire_translated_out_ports(components, ref_by_node, raw_ports, dropped_out_ports, ports)
     reject_undeclared_ports(ports, ref_by_node, components, set(nested_ref_by_node))
     pinned_refs = {
         ref_by_node.get(str(n.get("id") or ""), "") for n in raw_nodes if "component_ports" in n

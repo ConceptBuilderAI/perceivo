@@ -165,6 +165,11 @@ class LocalExtensionManager(LocalStream, LocalInfraStubs):
         """Restore the secret context that preceded a scoped node execution."""
         self._node_secret_info.reset(token)
 
+    def has_local_secret(self, name: str) -> bool:
+        """Whether the configured secrets source holds a value for *name* (mock fallback excluded)."""
+        has_value = getattr(self._secrets_service, "has_value", None)
+        return bool(has_value(name)) if has_value is not None else False
+
     async def fetch_secret_value(self, secret_id: str) -> Optional[str]:
         require_enabled(self._mocks, "secrets")
         value = await self._secrets_service.fetch_secret_value(secret_id)
@@ -318,10 +323,27 @@ class LocalExtensionManager(LocalStream, LocalInfraStubs):
 
     async def invoke_ai_foundry(self, **kwargs: Any) -> dict[str, Any]:
         require_enabled(self._mocks, "llm")
-        self._mocks.record("llm", "invoke", f"model={kwargs.get('model', '?')}")
-        if self._mocks.is_mock("llm"):
-            return await self._mocks.llm.invoke(**kwargs)
-        return await super().invoke_ai_foundry(**kwargs)
+        summary = f"model={kwargs.get('model', '?')}"
+        if not self._mocks.is_mock("llm"):
+            self._mocks.record("llm", "invoke", summary)
+            return await super().invoke_ai_foundry(**kwargs)
+        from .mocks.llm import MockLLMNoMatch
+
+        llm = self._mocks.llm
+        messages = kwargs.get("messages")
+        try:
+            choice = llm.choose(messages=messages, system_prompt=kwargs.get("system_prompt"))
+        except MockLLMNoMatch as exc:
+            # Recorded as unmatched, never as served: the run must not read as clean.
+            self._mocks.trace.record(
+                "llm", "invoke", "unmatched", summary, matched=None, error=str(exc)
+            )
+            raise
+        detail: dict[str, Any] = {"matched": choice.rule}
+        if choice.task is not None:
+            detail["task"] = choice.task
+        self._mocks.record("llm", "invoke", summary, **detail)
+        return llm.response(choice, messages, kwargs.get("model"))
 
     async def embed_ai_foundry(self, **kwargs: Any) -> dict[str, Any]:
         require_enabled(self._mocks, "llm")
@@ -435,8 +457,8 @@ class LocalExtensionManager(LocalStream, LocalInfraStubs):
     async def send_chat_message(self, **kwargs: Any) -> dict[str, Any]:
         require_enabled(self._mocks, "chat")
         if self._mocks.is_mock("chat"):
-            # The recipient is not recorded: it can be an org secret, and ``mock_calls`` is
-            # serialized into run records. Its length shows whether it resolved.
+            # The recipient is not recorded: it can be an org secret, and ``mock_calls`` prints on
+            # ``perceivo run``. Its length shows whether it resolved.
             recipient = str(kwargs.get("recipient") or "")
             target = f"<recipient {len(recipient)} chars>" if recipient else "<unset>"
             self._mocks.record("chat", "send", f"{kwargs.get('channel', '?')} -> {target}")

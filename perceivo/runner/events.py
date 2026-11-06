@@ -19,6 +19,12 @@ class EventType(str, Enum):
     COST = "cost"
     ERROR = "error"
     COMPLETE = "complete"
+    # A REVIEW node's lifecycle.
+    REVIEW_CREATED_CONTINUING = "review_created_continuing"
+    PENDING_REVIEW = "pending_review"
+    REVIEW_PAUSED_LIVE = "review_paused_live"
+    REVIEW_PAUSE_CONVERTED_TO_STOP = "review_pause_converted_to_stop"
+    REVIEW_RESUMED = "review_resumed"
 
 
 @dataclass
@@ -95,6 +101,19 @@ class ExecutionEvent:
             node_name=node_name,
             data={"error": error},
             message=f"Error: {error}",
+        )
+
+    @classmethod
+    def review(
+        cls, kind: str, node_name: str, data: dict[str, Any], message: str = ""
+    ) -> ExecutionEvent:
+        """One REVIEW lifecycle event; ``kind`` is an :class:`EventType` value."""
+        return cls(
+            event_type=EventType(kind),
+            node_name=node_name,
+            node_type="REVIEW",
+            data=dict(data),
+            message=message,
         )
 
     @classmethod

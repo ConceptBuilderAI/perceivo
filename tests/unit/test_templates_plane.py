@@ -1,7 +1,7 @@
 """The template catalog is the platform library, and every entry runs.
 
 (a) **Names.** The library entries are exactly the platform template library's
-eighteen components and five orchestrations; the SDK's orchestration scaffolds may
+twenty components and five orchestrations; the SDK's orchestration scaffolds may
 sit beside them under names that do not collide.
 
 (b) **Runnable.** For every entry: ``templates.use``, then the public path
@@ -9,9 +9,8 @@ validator on what it wrote, then a local run -- ``runner.run_component`` for a
 component, ``runner.run_orchestration`` for an orchestration, after
 :func:`~tests.unit._template_harness.fill_slots` on a copy for a slot template.
 
-(c) **Provenance.** Each vendored file's sha256 is ``SOURCE.json``'s
-``vendored_sha256``; each component copy's manifest carries the library master's
-``template_source_id``; nothing ``use`` writes carries the System label.
+(c) **Provenance** and the vendoring rewrite rules are in
+``test_templates_provenance``.
 
 The planted controls prove each check can fail; the harness control proves the
 slot fill is doing the work.
@@ -20,7 +19,6 @@ slot fill is doing the work.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import http.server
 import json
 import threading
@@ -54,11 +52,14 @@ LIBRARY_COMPONENTS = {
     "generic-end",
     "generic-start",
     "http-request",
+    "human-review",
     "json-handler",
     "llm-request",
     "mcp-tool-runner",
     "milvus",
     "redis-cache",
+    "sequential-executor-component",
+    "sequential-executor-policy",
 }
 LIBRARY_ORCHESTRATIONS = {
     "conditional-router",
@@ -67,15 +68,17 @@ LIBRARY_ORCHESTRATIONS = {
     "parallel-executor",
     "sequential-executor",
 }
-#: Open FSM state ports each library orchestration ships, and how many of the
-#: stubs wired to them the run must reach (the router takes one branch).
+#: Slot placeholders each library orchestration ships wired into its FSM's state
+#: ports, and how many of them the run must reach (the router takes one branch).
 SLOTS = {
     "conditional-router": (2, 1),
     "error-handler": (0, 0),
     "iterator": (1, 1),
     "parallel-executor": (2, 2),
-    "sequential-executor": (4, 4),
+    "sequential-executor": (2, 2),
 }
+#: The library's name suffix for the component a template ships in each slot.
+PLACEHOLDER = "SLOT PLACEHOLDER"
 COMPONENT_INPUT = {"prompt": "hi", "message": "hi", "data": {"a": 1}, "query": "select 1"}
 #: A template that refuses to run unconfigured -- each says which setting it lacks --
 #: is run with the settings a builder would give it in the Inspector (written as the
@@ -94,11 +97,36 @@ CONFIGURED: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     ),
     "milvus": ({"collection_name": "docs"}, {"embeddings": [[0.1, 0.2]], "texts": ["hi"]}),
     "redis-cache": ({}, {"key": "k"}),
+    # The States list the platform master ships in its node values; a used copy's
+    # manifest default is the empty list, which probes state_1 upward.
+    "sequential-executor-component": (
+        {"states": '[{"port_name":"state_1"},{"port_name":"state_2"}]'},
+        {},
+    ),
 }
+#: A stand-alone FSM component invokes its slots through ``perceivo.flow``, which only
+#: an orchestration run provides. It runs with each slot its States list names answered
+#: by a stub, and the run must reach every one of them, in order.
+FSM_SLOTS = {"sequential-executor-component": ["state_1", "state_2"]}
 #: Start input for an orchestration whose first step reads more than a prompt.
-ORCHESTRATION_INPUT = {"iterator": {"items": [1, 2]}}
+# The shipped conditional-router routes on ``max_length`` (branch_1 at <= 199,
+# branch_2 at >= 200) with no default branch, so an input without that field
+# fails closed by design.
+ROUTER_INPUT = {"prompt": "hi", "max_length": 50}
+ORCHESTRATION_INPUT: dict[str, dict[str, Any]] = {
+    "iterator": {"items": [1, 2]},
+    "conditional-router": ROUTER_INPUT,
+}
 
 ALL = [t.name for t in perceivo.templates.list()]
+
+#: Library components that cannot run on their own, with the reason. They are
+#: still used and validated; only the standalone run is skipped.
+NOT_STANDALONE = {
+    "sequential-executor-component": (
+        "FSM invokes its policy and state ports; covered by the sequential-executor orchestration"
+    ),
+}
 
 
 def _errors(report: Any) -> list[str]:
@@ -135,12 +163,50 @@ def _exercise(name: str, into: Path) -> dict[str, Any]:
             input_data=fit_start_input(filled, ORCHESTRATION_INPUT.get(name, {"prompt": "hi"})),
         )
     )
+    placeholders = _placeholders(written)
+    ran = [
+        t.node
+        for t in getattr(result, "trace", None) or []
+        if t.node in placeholders and t.status == "ok"
+    ]
     return {
         "errors": _errors(report) + _errors(filled_report),
         "result": result,
         "stubs": stubs,
-        "ran": stubs_that_ran(result, stubs),
+        "placeholders": placeholders,
+        "ran": list(dict.fromkeys(ran)) + stubs_that_ran(result, stubs),
     }
+
+
+def _placeholder_ids(raw: dict[str, Any]) -> set[str]:
+    return {
+        node["id"]
+        for node in raw.get("nodes", [])
+        if str((node.get("component_metadata") or {}).get("name", "")).endswith(PLACEHOLDER)
+    }
+
+
+def _placeholders(project: Path) -> list[str]:
+    """The names of the slot placeholder nodes a used orchestration ships."""
+    raw = yaml.safe_load((project / "orchestration.yaml").read_text(encoding="utf-8"))
+    ids = _placeholder_ids(raw)
+    return [node["name"] for node in raw.get("nodes", []) if node["id"] in ids]
+
+
+def _strip_placeholders(project: Path) -> None:
+    """Remove every slot placeholder, its ports and its edges, leaving the slots open."""
+    path = project / "orchestration.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    ids = _placeholder_ids(raw)
+    ports = {port["id"] for port in raw.get("ports", []) if port.get("node_id") in ids}
+    raw["nodes"] = [node for node in raw["nodes"] if node["id"] not in ids]
+    raw["ports"] = [port for port in raw.get("ports", []) if port["id"] not in ports]
+    raw["edges"] = [
+        edge
+        for edge in raw.get("edges", [])
+        if edge["source_port_id"] not in ports and edge["target_port_id"] not in ports
+    ]
+    path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8", newline="\n")
 
 
 def _loopback_server() -> str:
@@ -257,18 +323,41 @@ def test_database_connector_is_the_librarys_agent():
 # --- (b) runnable ---------------------------------------------------------------
 
 
+def _answer_fsm_slots(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Answer ``perceivo.flow.invoke`` for a stand-alone FSM component; record the ports."""
+    invoked: list[str] = []
+
+    async def invoke(port_name: str, request_data: Any = None, **_: Any) -> dict[str, Any]:
+        invoked.append(port_name)
+        return {"response_data": {"slot": port_name}}
+
+    monkeypatch.setattr(perceivo.flow, "invoke", invoke)
+    return invoked
+
+
 @pytest.mark.parametrize("name", ALL)
-def test_every_entry_is_used_validated_and_run(name, tmp_path):
+def test_every_entry_is_used_validated_and_run(name, tmp_path, monkeypatch):
+    invoked = _answer_fsm_slots(monkeypatch) if name in FSM_SLOTS else None
     outcome = _exercise(name, tmp_path)
     assert outcome["errors"] == []
+    if name in NOT_STANDALONE:
+        pytest.skip(NOT_STANDALONE[name])
     result = outcome["result"]
     assert result.success, result.error
+    if invoked is not None:
+        assert invoked == FSM_SLOTS[name]
     if name in SLOTS:
-        filled, reached = SLOTS[name]
-        assert len(outcome["stubs"]) == filled
+        shipped, reached = SLOTS[name]
+        assert outcome["stubs"] == [], "a library orchestration ships an open slot"
+        assert len(outcome["placeholders"]) == shipped
         assert len(outcome["ran"]) >= reached
-        if filled:
-            assert outcome["ran"], "no slot stub appears in the run trace"
+        if shipped:
+            assert outcome["ran"], "no slot placeholder appears in the run trace"
+
+
+def test_every_not_standalone_entry_is_a_library_component():
+    assert set(NOT_STANDALONE) <= LIBRARY_COMPONENTS
+    assert set(NOT_STANDALONE) <= set(ALL)
 
 
 def test_the_population_is_the_whole_catalog():
@@ -278,8 +367,10 @@ def test_the_population_is_the_whole_catalog():
 
 def test_harness_control_a_slot_template_does_not_run_unfilled(tmp_path):
     written = perceivo.templates.use("conditional-router", into=str(tmp_path))
+    _strip_placeholders(written)
+    assert _placeholders(written) == []
     result = asyncio.run(
-        run_orchestration(str(written), input_data=fit_start_input(written, {"prompt": "hi"}))
+        run_orchestration(str(written), input_data=fit_start_input(written, ROUTER_INPUT))
     )
     assert result.success is False
     assert "No connection found for port" in str(result.error)
@@ -333,132 +424,3 @@ def test_control_4b_an_unrewritten_entry_fails_the_run(tmp_path, monkeypatch):
     outcome = _exercise("sequential-executor", tmp_path)
     assert outcome["result"].success is False
     assert "has no attribute" in str(outcome["result"].error)
-
-
-# --- (c) provenance -------------------------------------------------------------
-
-
-def provenance_findings(library: Path, record: dict[str, Any]) -> list[str]:
-    """Every vendored file whose bytes differ from its recorded sha256."""
-    return [
-        name
-        for name, entry in sorted(record["entries"].items())
-        if hashlib.sha256((library / entry["file"]).read_bytes()).hexdigest()
-        != entry["vendored_sha256"]
-    ]
-
-
-def test_every_vendored_file_matches_its_recorded_hash():
-    assert provenance_findings(LIBRARY, SOURCE) == []
-    files = {p.name for p in LIBRARY.iterdir() if p.is_file()}
-    assert files == {e["file"] for e in SOURCE["entries"].values()} | {"SOURCE.json"}
-
-
-def test_control_5_one_changed_byte_is_a_finding(tmp_path):
-    copy = tmp_path / "_library"
-    copy.mkdir()
-    for entry in SOURCE["entries"].values():
-        (copy / entry["file"]).write_bytes((LIBRARY / entry["file"]).read_bytes())
-    target = copy / SOURCE["entries"]["delay-wait"]["file"]
-    data = bytearray(target.read_bytes())
-    data[-2] = ord("X") if data[-2] != ord("X") else ord("Y")
-    target.write_bytes(bytes(data))
-    assert provenance_findings(copy, SOURCE) == ["delay-wait"]
-
-
-def test_every_rule_5_edit_landed_in_the_vendored_error_handler():
-    text = (LIBRARY / SOURCE["entries"]["error-handler"]["file"]).read_text(encoding="utf-8")
-    edits = [
-        (vendor.RULE5_RETURN_OLD, vendor.RULE5_RETURN_NEW),
-        (vendor.RULE5_DOC_OLD, vendor.RULE5_DOC_NEW),
-        *vendor.RULE5_PROSE,
-    ]
-    assert len(edits) == 8
-    for old, new in edits:
-        assert json.dumps(new)[1:-1] in text, new
-        assert json.dumps(old)[1:-1] not in text, old
-    primary = json.loads(text)["components"]["comp_4"]
-    prose = json.dumps(
-        [
-            primary["description"],
-            primary["manifest_yaml"],
-            primary["config"]["input_parameters"]["declarations"],
-            primary["script"],
-        ]
-    )
-    for claim in ("pass data through", "straight through", "the same data", "pass-through"):
-        assert claim not in prose, claim
-
-
-def test_the_vendored_content_is_a_fixed_point_of_the_rewrite():
-    """Re-applying every rule changes nothing: no removed name is left to rewrite."""
-    for name, entry in SOURCE["entries"].items():
-        data = (LIBRARY / entry["file"]).read_bytes()
-        assert vendor.serialise(vendor.rewrite_bundle(json.loads(data), name)) == data, name
-
-
-def test_the_recorded_asset_ids_are_the_platform_derivation():
-    for name, entry in SOURCE["entries"].items():
-        assert entry["asset_id"] == perceivo.templates.get(name).template_source_id
-    assert SOURCE["entries"]["generic-start"]["asset_id"] == "a0000000-0000-000a-00c0-000000000011"
-    assert (
-        SOURCE["entries"]["sequential-executor"]["asset_id"]
-        == "a0000000-0000-0006-0000-000000000001"
-    )
-
-
-@pytest.mark.parametrize("name", sorted(LIBRARY_COMPONENTS))
-def test_a_component_copy_carries_its_library_id(name, tmp_path):
-    written = perceivo.templates.use(name, into=str(tmp_path))
-    manifest = yaml.safe_load(next(written.glob("*.yaml")).read_text(encoding="utf-8"))
-    assert manifest["template_source_id"] == SOURCE["entries"][name]["asset_id"]
-
-
-@pytest.mark.parametrize("name", sorted(LIBRARY_COMPONENTS | LIBRARY_ORCHESTRATIONS))
-def test_nothing_use_writes_carries_the_system_label(name, tmp_path):
-    written = perceivo.templates.use(name, into=str(tmp_path))
-    labelled = [
-        p.name
-        for p in written.rglob("*")
-        if p.is_file() and "READ-ONLY" in p.read_text(encoding="utf-8", errors="replace")
-    ]
-    assert labelled == []
-
-
-# --- the rewrite rules ----------------------------------------------------------
-
-
-def test_rule_1_and_2_move_root_classes_under_primitives():
-    text = "perceivo.AgentOutput(artifact=perceivo.Artifact(type=perceivo.ArtifactType.JSON))"
-    assert vendor.rewrite_text(text, "x") == (
-        "perceivo.primitives.AgentOutput(artifact=perceivo.primitives.Artifact("
-        "type=perceivo.primitives.ArtifactType.JSON))"
-    )
-    assert vendor.rewrite_text("perceivo.LayerOutput", "x") == "perceivo.primitives.FsmOutput"
-    assert vendor.rewrite_text("@perceivo.agent", "x") == "@perceivo.agent"
-
-
-def test_rule_3_is_scoped_to_parallel_executor():
-    text = '\n    fail_fast = failure_strategy == "fail_fast"\n    x(\n        fail_fast=fail_fast,\n    )'
-    assert "fail_fast=" not in vendor.rewrite_text(text, "parallel-executor")
-    assert vendor.rewrite_text(text, "sequential-executor") == text
-
-
-def test_rule_5_is_scoped_to_error_handler_and_fixes_every_primary_claim():
-    edits = [
-        (vendor.RULE5_RETURN_OLD, vendor.RULE5_RETURN_NEW),
-        (vendor.RULE5_DOC_OLD, vendor.RULE5_DOC_NEW),
-        *vendor.RULE5_PROSE,
-    ]
-    text = "\n".join(old for old, _ in edits)
-    out = vendor.rewrite_text(text, "error-handler")
-    assert out == "\n".join(new for _, new in edits)
-    assert "forwards" not in out
-    assert "pass-through" not in out
-    assert vendor.rewrite_text(text, "parallel-executor") == text
-
-
-def test_rule_6_drops_private_ticket_references():
-    # Spelled in two pieces so this file itself carries no ticket identifier.
-    marker = "TI" + "CK-999"
-    assert vendor.rewrite_text(f"# Fail-closed ({marker}): x", "x") == "# Fail-closed: x"

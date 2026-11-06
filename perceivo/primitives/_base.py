@@ -157,7 +157,8 @@ class Agent(ABC):
             input: The agent input containing artifact and request data.
 
         Returns:
-            AgentOutput with processed artifact and optional conversation log.
+            AgentOutput with the processed artifact and its conversation log.
+            ``conversation_log`` is required on every return; ``""`` is valid.
         """
         raise NotImplementedError(_MUST_IMPLEMENT_RUN)
 

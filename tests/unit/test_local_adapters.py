@@ -79,6 +79,32 @@ def test_load_dotenv_missing_returns_empty(tmp_path):
     assert _load_dotenv(str(tmp_path / "absent")) == {}
 
 
+def test_load_dotenv_byte_order_mark_stays_off_the_first_name(tmp_path):
+    env = tmp_path / ".env"
+    env.write_bytes(b"\xef\xbb\xbfFIRST=one\nSECOND=two\n")
+    assert _load_dotenv(str(env)) == {"FIRST": "one", "SECOND": "two"}
+
+
+async def test_secrets_blank_file_entry_does_not_hide_the_environment(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("FROM_ENV=\nNOWHERE=\n", encoding="utf-8")
+    monkeypatch.setenv("FROM_ENV", "envval")
+    monkeypatch.delenv("NOWHERE", raising=False)
+    svc = LocalSecretsService(source="dotenv", dotenv_path=str(env))
+    assert await svc.fetch_secret_value("FROM_ENV") == "envval"
+    assert svc.has_value("FROM_ENV") is True
+    assert not await svc.fetch_secret_value("NOWHERE")
+    assert svc.has_value("NOWHERE") is False
+
+
+async def test_secrets_file_value_still_wins_over_the_environment(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("BOTH=fromfile\n", encoding="utf-8")
+    monkeypatch.setenv("BOTH", "fromenv")
+    svc = LocalSecretsService(source="dotenv", dotenv_path=str(env))
+    assert await svc.fetch_secret_value("BOTH") == "fromfile"
+
+
 async def test_secrets_dotenv_source(tmp_path):
     env = tmp_path / ".env"
     env.write_text("API=abc\n", encoding="utf-8")

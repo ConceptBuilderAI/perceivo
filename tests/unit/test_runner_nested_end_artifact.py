@@ -12,6 +12,7 @@ import pytest
 
 from perceivo.orchestration._builder import Orchestration
 from perceivo.runner.executor import run_orchestration
+from tests.start_input_fit import fit_start_input
 
 _MANIFEST = """extension_type: AGENT
 name: {tag}
@@ -31,7 +32,7 @@ class C:
         seen = inp.artifact.data if inp.artifact is not None else None
         data["seen_by_{tag}"] = seen
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="from-{tag}"),
-                           response_data=data)
+                           response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -64,7 +65,8 @@ async def test_the_node_after_a_nested_child_sees_the_childs_artifact(tmp_path, 
     out = tmp_path / "out"
     parent.save(str(out))
     monkeypatch.chdir(out)
-    result = await run_orchestration(str(out), input_data={"q": "hi"})
+    # The library START declares its own request data; the agents ignore the keys.
+    result = await run_orchestration(str(out), input_data=fit_start_input(out, {"q": "hi"}))
 
     assert result.success, result.error
     assert result.response_data["seen_by_b"] == "from-a"

@@ -19,7 +19,9 @@ def test_to_yaml_includes_name_description_nodes_edges_ports():
     assert parsed["description"] == "hello"
     assert {n["id"] for n in parsed["nodes"]} == {a.id, b.id}
     assert len(parsed["edges"]) == 1
-    assert len(parsed["ports"]) == 4  # 2 ports per AGENT
+    # Each AGENT declares one IN port; a Pass-through placement adds one virtual out
+    # port, so a -> b is a.in, a.out (virtual) and b.in.
+    assert len(parsed["ports"]) == 3
 
 
 def test_to_yaml_omits_optional_script_manifest_when_missing():
@@ -36,7 +38,7 @@ def test_to_yaml_emits_base_schema_when_present():
     orch.add_node("a", "AGENT", script="a.py", manifest="a.yaml")
     parsed = yaml.safe_load(orch.to_yaml())
     port_names_with_schema = {p["name"] for p in parsed["ports"] if "base_schema" in p}
-    assert {"input", "output"} <= port_names_with_schema
+    assert {"input"} <= port_names_with_schema
 
 
 def test_to_dict_strips_runtime_only_fields():

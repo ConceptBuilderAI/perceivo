@@ -1,8 +1,8 @@
 """Coverage-focused unit tests for ``perceivo.validator._orchestration._ports``.
 
 Covers the per-port rules: the single-edge cap — including the combined
-source+target count and the mainflow pass-through exception — port
-connectivity, the FSM policy-port requirement, and FSM/LAYER state ports
+source+target count over every edge kind and the config hops — port
+connectivity, the FSM policy-port requirement, and FSM state ports
 needing an INVOKE handler.
 """
 
@@ -29,8 +29,7 @@ def test_single_edge_per_port_flags_multi_out_and_multi_in():
         {"id": "p3"},
         {"id": "t1", "name": "T1"},
     ]
-    # INVOKE edges: the per-port cap applies to real edges. (MAINFLOW edges are
-    # exempt — mainflow lives in node config on the platform, not the edge list.)
+    # The per-port cap applies to every edge kind; these are INVOKE edges.
     edges = [
         {"source_port_id": "p1", "target_port_id": "t1", "kind": "INVOKE"},
         {"source_port_id": "p1", "target_port_id": "t2", "kind": "INVOKE"},  # p1 has 2 outgoing
@@ -186,12 +185,115 @@ def test_single_edge_combined_source_and_target_errors():
     assert any(c.title == "Multiple edges on port" for c in checks)
 
 
-def test_single_edge_mainflow_passthrough_not_capped():
-    # A mainflow pass-through port (in + out via MAINFLOW) is not capped — mainflow
-    # lives in node config on the platform, not as real edges (SPEC-6).
+def test_single_edge_mainflow_through_one_port_is_capped():
+    # One port both receiving and sending MAINFLOW carries 2 edges: every edge kind
+    # counts toward the one-edge-per-port cap, as on the platform.
     ports = [{"id": "px", "name": "px"}, {"id": "pa"}, {"id": "pb"}]
     edges = [
         {"source_port_id": "pa", "target_port_id": "px", "kind": "MAINFLOW"},
         {"source_port_id": "px", "target_port_id": "pb", "kind": "MAINFLOW"},
     ]
-    assert _validate_single_edge_per_port(ports, edges) == []
+    checks = _validate_single_edge_per_port(ports, edges)
+    assert [c.title for c in checks] == ["Multiple edges on port"]
+
+
+def _chain_ports():
+    return [
+        {"id": "s_out", "node_id": "s", "port_type": "out", "name": "s_out"},
+        {"id": "a_in", "node_id": "a", "port_type": "in"},
+        {"id": "a_out", "node_id": "a", "port_type": "out", "virtual": True},
+        {"id": "b_in", "node_id": "b", "port_type": "in"},
+        {"id": "b_out", "node_id": "b", "port_type": "out", "virtual": True},
+        {"id": "e_in", "node_id": "e", "port_type": "in", "name": "e_in"},
+    ]
+
+
+def _chain_nodes(**configs):
+    return [{"id": key, "config": configs.get(key, {})} for key in ("s", "a", "b", "e")]
+
+
+def test_single_edge_start_out_mainflow_fan_out_errors():
+    edges = [
+        {"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"},
+        {"source_port_id": "s_out", "target_port_id": "b_in", "kind": "MAINFLOW"},
+    ]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, _chain_nodes())
+    assert [c.title for c in checks] == ["Multiple outgoing edges"]
+    assert "'s_out'" in checks[0].message
+
+
+def test_single_edge_end_in_mainflow_fan_in_errors():
+    edges = [
+        {"source_port_id": "a_out", "target_port_id": "e_in", "kind": "MAINFLOW"},
+        {"source_port_id": "b_out", "target_port_id": "e_in", "kind": "MAINFLOW"},
+    ]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, _chain_nodes())
+    assert [c.title for c in checks] == ["Multiple incoming edges"]
+    assert "'e_in'" in checks[0].message
+
+
+def test_single_edge_config_hops_fan_in_errors():
+    # Two Pass-through hops stored in config land on END's one in port.
+    nodes = _chain_nodes(a={"mainflow_target_node_ref": "e"}, b={"mainflow_target_node_id": "e"})
+    checks = _validate_single_edge_per_port(_chain_ports(), [], nodes)
+    assert [c.title for c in checks] == ["Multiple incoming edges"]
+    assert "'e_in'" in checks[0].message
+
+
+def test_single_edge_config_hop_into_occupied_in_errors():
+    # A config hop and a MAINFLOW edge from another node share END's in port.
+    nodes = _chain_nodes(b={"mainflow_target_node_ref": "e"})
+    edges = [{"source_port_id": "a_out", "target_port_id": "e_in", "kind": "MAINFLOW"}]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, nodes)
+    assert [c.title for c in checks] == ["Multiple incoming edges"]
+
+
+def test_single_edge_config_hop_with_its_own_mainflow_edge_counts_once():
+    # The reader synthesises a MAINFLOW edge from the hop it leaves in config, so
+    # a node with both is one hop, not two.
+    nodes = _chain_nodes(a={"mainflow_target_node_ref": "e"})
+    edges = [
+        {"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"},
+        {"source_port_id": "a_out", "target_port_id": "e_in", "kind": "MAINFLOW"},
+    ]
+    assert _validate_single_edge_per_port(_chain_ports(), edges, nodes) == []
+
+
+def test_single_edge_config_hop_out_plus_edge_on_virtual_out_errors():
+    # The hop occupies the source's virtual out, so an INVOKE edge from it is a second edge.
+    nodes = _chain_nodes(a={"mainflow_target_node_ref": "e"})
+    edges = [{"source_port_id": "a_out", "target_port_id": "b_in", "kind": "INVOKE"}]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, nodes)
+    assert [c.title for c in checks] == ["Multiple outgoing edges"]
+
+
+def test_single_edge_config_hop_leaves_the_virtual_out_not_a_virtual_in():
+    # A virtual port on the in side is not where the hop leaves; listing it first
+    # must not move the hop onto it.
+    ports = _chain_ports()
+    ports.insert(1, {"id": "a_vin", "node_id": "a", "port_type": "in", "virtual": True})
+    nodes = _chain_nodes(a={"mainflow_target_node_ref": "e"})
+    edges = [{"source_port_id": "a_vin", "target_port_id": "b_in", "kind": "INVOKE"}]
+    assert _validate_single_edge_per_port(ports, edges, nodes) == []
+
+
+def test_single_edge_start_edge_plus_hop_to_another_node_errors():
+    # START's edge goes to a and its config hop to b: two successors on its one out.
+    nodes = _chain_nodes(s={"mainflow_target_node_ref": "b"})
+    edges = [{"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"}]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, nodes)
+    assert [c.title for c in checks] == ["Multiple outgoing edges"]
+    assert "'s_out'" in checks[0].message
+
+
+def test_single_edge_agent_edge_plus_hop_to_another_node_errors():
+    nodes = _chain_nodes(a={"mainflow_target_node_ref": "e"})
+    edges = [{"source_port_id": "a_out", "target_port_id": "b_in", "kind": "MAINFLOW"}]
+    checks = _validate_single_edge_per_port(_chain_ports(), edges, nodes)
+    assert [c.title for c in checks] == ["Multiple outgoing edges"]
+
+
+def test_single_edge_start_edge_and_hop_to_the_same_node_counts_once():
+    nodes = _chain_nodes(s={"mainflow_target_node_ref": "a"})
+    edges = [{"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"}]
+    assert _validate_single_edge_per_port(_chain_ports(), edges, nodes) == []

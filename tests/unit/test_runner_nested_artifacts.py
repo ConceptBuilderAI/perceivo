@@ -18,20 +18,21 @@ class C:
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         docs = {n: Artifact(type=ArtifactType.TEXT, data=n) for n in ("doc_a", "doc_b")}
         return AgentOutput(artifact=docs["doc_a"], response_data=dict(inp.request_data or {}),
-                           artifacts=docs)
+                           artifacts=docs, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
 
 def _recorder(method: str, output: str, key: str) -> str:
     """A node that records the artifacts its input carries under ``key``."""
+    log = ', conversation_log=""' if output == "AgentOutput" else ""
     return f"""
 class C:
     async def {method}(self, inp):
         from perceivo.primitives import {output}
         data = dict(inp.request_data or {{}})
         data["{key}"] = {{k: v.data for k, v in inp.artifacts.items()}}
-        return {output}(artifact=inp.artifact, response_data=data)
+        return {output}(artifact=inp.artifact, response_data=data{log})
 ENTRY_CLASS = "C"
 """
 
@@ -98,7 +99,7 @@ _CLEARER = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=None, response_data=dict(inp.request_data or {}))
+        return AgentOutput(artifact=None, response_data=dict(inp.request_data or {}), conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -110,7 +111,7 @@ class C:
         data = dict(inp.request_data or {})
         data["after_artifact"] = None if inp.artifact is None else inp.artifact.data
         data["after_artifacts"] = sorted(inp.artifacts)
-        return AgentOutput(artifact=inp.artifact, response_data=data)
+        return AgentOutput(artifact=inp.artifact, response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -231,6 +232,7 @@ class C:
         return AgentOutput(
             artifact=Artifact(type=ArtifactType.TEXT, data="X"),
             response_data=dict(inp.request_data or {}),
+            conversation_log="",
         )
 ENTRY_CLASS = "C"
 """

@@ -290,13 +290,13 @@ def test_required_input_parameter_made_visible_by_depends_on_is_rejected():
 
 
 # ---------------------------------------------------------------------------
-# 5. Phantom mainflow continuations
+# 5. Pass-through hops
 # ---------------------------------------------------------------------------
 
 
-def test_mainflow_continuation_on_a_type_without_a_phantom_out_port_is_rejected():
-    """A TOOL has no bidirectional in-port to split, so it cannot carry the
-    mainflow onward, and the server rejects it."""
+def test_a_called_node_that_also_hands_on_along_the_chain_is_rejected():
+    """The TOOL is off the chain from START, so it is in Respond mode; a hop
+    leaving it puts a Respond node on the chain."""
     graph = _simple_valid()
     graph["nodes"].append(
         {"id": "t", "component_type": "TOOL", "config": {"mainflow_target_node_id": "e"}}
@@ -307,7 +307,7 @@ def test_mainflow_continuation_on_a_type_without_a_phantom_out_port_is_rejected(
 
     report = _report(graph)
     assert not report.valid
-    assert "ORCH-PHANTOM-002" in _error_ids(report), _error_ids(report)
+    assert "VAL-PORT-MODE-001" in _error_ids(report), _error_ids(report)
 
 
 def test_mainflow_continuation_to_an_unknown_node_is_rejected():
@@ -364,7 +364,7 @@ def _simple_valid_int_ids() -> dict:
 def test_integer_node_ids_are_accepted():
     """The graph is valid and the server accepts it, so the SDK must too.
 
-    This is the tightening pointed the wrong way: the phantom rule read the
+    This is the tightening pointed the wrong way: the hop rule read the
     AGENT's type through the stringified key, got ``''``, and rejected a project
     the platform imports -- the exact inversion this parity check removes.
     """
@@ -372,12 +372,12 @@ def test_integer_node_ids_are_accepted():
     assert report.valid, sorted(_error_ids(report))
 
 
-def test_integer_node_ids_still_reject_a_phantom_incapable_source():
+def test_integer_node_ids_still_reject_a_respond_node_on_the_chain():
     """The other half of the contract, and the reason the resolution is not vacuous.
 
     Resolving the type by raw id could equally have been "resolve to nothing and
-    never fire". A TOOL source with integer ids must still be rejected, or this
-    file would pass just as well with the rule deleted.
+    never fire". A called TOOL handing on with integer ids must still be
+    rejected, or this file would pass just as well with the rule deleted.
     """
     graph = _simple_valid_int_ids()
     graph["nodes"].append(
@@ -393,7 +393,7 @@ def test_integer_node_ids_still_reject_a_phantom_incapable_source():
 
     report = _report(graph)
     assert not report.valid
-    assert "ORCH-PHANTOM-002" in _error_ids(report), _error_ids(report)
+    assert "VAL-PORT-MODE-001" in _error_ids(report), _error_ids(report)
 
 
 def test_review_node_whose_id_is_zero_is_still_checked():

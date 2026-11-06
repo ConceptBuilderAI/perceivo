@@ -2,7 +2,9 @@
 
 import pytest
 
+from perceivo.orchestration._builder import Orchestration
 from perceivo.runner.compiler import compile_project
+from perceivo.types.errors import ConfigurationError
 
 from .test_runner_orchestration_coverage import _build_linear
 
@@ -11,10 +13,23 @@ from .test_runner_orchestration_coverage import _build_linear
 # ---------------------------------------------------------------------------
 
 
+def _build_fsm_chain(workspace):
+    """START -> FSM -> END, the FSM chained through its declared out port."""
+    orch = Orchestration("fsm")
+    s = orch.add_node("s", "START", script="s.py", manifest="s.yaml", node_id="s")
+    f = orch.add_node("f", "FSM", script="f.py", manifest="f.yaml", node_id="f")
+    e = orch.add_node("e", "END", script="e.py", manifest="e.yaml", node_id="e")
+    orch.add_edge(s, f)
+    orch.add_edge(f, e)
+    orch.save(str(workspace))
+    for n in ("s", "e"):
+        (workspace / f"{n}.yaml").write_text("ports: []\n", encoding="utf-8")
+
+
 def test_compiler_parses_manifest_port_types(tmp_workspace):
-    _build_linear(tmp_workspace)
-    # Overwrite the agent manifest with sectioned ports (incl. a non-dict entry).
-    (tmp_workspace / "a.yaml").write_text(
+    _build_fsm_chain(tmp_workspace)
+    # An FSM manifest with sectioned ports of every type (incl. a non-dict entry).
+    (tmp_workspace / "f.yaml").write_text(
         """
 input_ports:
   - {port_name: i, port_type: in}
@@ -32,7 +47,7 @@ required_secrets: []
         encoding="utf-8",
     )
     plan = compile_project(str(tmp_workspace))
-    shell = plan.shells_by_id["a"]
+    shell = plan.shells_by_id["f"]
     assert [p["name"] for p in shell.in_ports] == ["i"]
     assert [p["name"] for p in shell.out_ports] == ["o"]
     assert [p["name"] for p in shell.state_ports] == ["st"]
@@ -50,8 +65,9 @@ def test_compiler_manifest_ports_not_a_list_ignored(tmp_workspace):
 
 
 def test_compiler_edge_cases_raw_yaml(tmp_workspace):
-    """Duplicate mainflow, invoke edge, unknown edge kind, dangling node, and a
-    missing script file all handled in one compile.
+    """Duplicate mainflow, invoke edge, dangling node, and a missing script file
+    all handled in one compile; an unknown edge kind raises (ORCH-EDGE-KIND)
+    rather than dropping the edge.
 
     An ``unknown_port`` edge and a port pointing at an undeclared node raise,
     and are specified with real assertions in
@@ -62,31 +78,37 @@ def test_compiler_edge_cases_raw_yaml(tmp_workspace):
     for n in ("s", "e"):
         (tmp_workspace / f"{n}.py").write_text("# noop\n", encoding="utf-8")
     (tmp_workspace / "b.py").write_text("# noop\n", encoding="utf-8")
-    (tmp_workspace / "orchestration.yaml").write_text(
-        """
+    graph = """
 name: edges
 nodes:
   - {id: s, component_type: START, name: s, script: s.py}
   - {id: a, component_type: AGENT, name: a, script: nope.py}
   - {id: b, component_type: AGENT, name: b, script: b.py}
-  - {id: p, component_type: POLICY, name: p, script: p.py}
+  - {id: t, component_type: TOOL, name: t, script: t.py}
   - {id: e, component_type: END, name: e, script: e.py}
 ports:
   - {id: ps, node_id: s, name: out}
   - {id: pa_in, node_id: a, name: in}
-  - {id: pa_out, node_id: a, name: out}
+  - {id: virtual_a_out, node_id: a, name: output, port_type: out, virtual: true}
+  - {id: pa_tool, node_id: a, name: tool, port_type: tool}
   - {id: pb_in, node_id: b, name: in}
-  - {id: pp, node_id: p, name: policy}
+  - {id: pt, node_id: t, name: in}
   - {id: pe, node_id: e, name: in}
 edges:
   - {source_port_id: ps, target_port_id: pa_in, kind: MAINFLOW}
-  - {source_port_id: pa_out, target_port_id: pe, kind: MAINFLOW}
-  - {source_port_id: pa_out, target_port_id: pe, kind: MAINFLOW}
-  - {source_port_id: pa_out, target_port_id: pp, kind: INVOKE}
-  - {source_port_id: ps, target_port_id: pe, kind: WEIRD}
-""",
-        encoding="utf-8",
-    )
+  - {source_port_id: virtual_a_out, target_port_id: pe, kind: MAINFLOW}
+  - {source_port_id: virtual_a_out, target_port_id: pe, kind: MAINFLOW}
+  - {source_port_id: pa_tool, target_port_id: pt, kind: INVOKE}
+"""
+    manifest = tmp_workspace / "orchestration.yaml"
+    # An unknown kind is never skipped: the compile refuses the whole graph.
+    weird = "  - {source_port_id: ps, target_port_id: pe, kind: WEIRD}\n"
+    manifest.write_text(graph + weird, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="ORCH-EDGE-KIND") as raised:
+        compile_project(str(tmp_workspace))
+    assert "'WEIRD'" in str(raised.value)
+
+    manifest.write_text(graph, encoding="utf-8")
     plan = compile_project(str(tmp_workspace))
     a_shell = plan.shells_by_id["a"]
     # Missing script file resolves to None.
@@ -94,7 +116,7 @@ edges:
     # Duplicate MAINFLOW edge deduplicated.
     assert a_shell.mainflow_successors.count("e") == 1
     # INVOKE edge recorded under the source port's name.
-    assert "out" in a_shell.invoke_connections
+    assert "tool" in a_shell.invoke_connections
     # Dangling AGENT auto-wired to END.
     assert plan.shells_by_id["b"].mainflow_successors == ["e"]
     assert plan.root_id == "a"

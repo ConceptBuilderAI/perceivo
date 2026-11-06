@@ -108,14 +108,20 @@ def _write_invoke_project(root: Path) -> Path:
         "ports": [
             _port("p_start_out", "start", "output", "out"),
             _port("p_agent_in", "agent", "input", "in"),
-            _port("p_agent_out", "agent", "output", "out"),
+            # The Pass-through out (virtual port) carries the mainflow: a declared AGENT
+            # out port is for stacked reasoning only (wiring rule).
+            _port("virtual_agent_out", "agent", "output", "out", virtual=True),
             _port("p_agent_invoke", "agent", "invoke_http", "tool"),
             _port("p_tool_in", "tool", "input", "in"),
             _port("p_end_in", "end", "input", "in"),
         ],
         "edges": [
             {"source_port_id": "p_start_out", "target_port_id": "p_agent_in", "kind": "MAINFLOW"},
-            {"source_port_id": "p_agent_out", "target_port_id": "p_end_in", "kind": "MAINFLOW"},
+            {
+                "source_port_id": "virtual_agent_out",
+                "target_port_id": "p_end_in",
+                "kind": "MAINFLOW",
+            },
             {"source_port_id": "p_agent_invoke", "target_port_id": "p_tool_in", "kind": "INVOKE"},
         ],
     }
@@ -298,11 +304,11 @@ def test_shared_component_port_sets_are_order_insensitive(tmp_path):
     assert _comp_ports(bundle, _ref_of(bundle, "a"))["y"] == ("policy", "OUT")
 
 
-def test_mainflow_converted_out_port_is_not_added_to_the_component(tmp_path):
-    """The out-port the mainflow translation drops must not reappear as a phantom."""
+def test_pass_through_out_port_is_not_added_to_the_component(tmp_path):
+    """The placement-only Pass-through out must not reappear as a component port."""
     bundle = orchestration_to_bundle(_write_invoke_project(tmp_path))
     ports = _comp_ports(bundle, _ref_of(bundle, "agent"))
     assert "output" not in ports, (
-        "the AGENT 'out' port is translated into config.mainflow_target_node_ref "
+        "the AGENT's Pass-through out is written as config.mainflow_target_node_ref "
         f"and must not be declared on the component: {sorted(ports)}"
     )

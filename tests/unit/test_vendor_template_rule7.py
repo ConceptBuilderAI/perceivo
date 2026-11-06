@@ -9,6 +9,7 @@ remove by whole lines rather than guessing.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -86,4 +87,5 @@ def test_rule_7_is_recorded_in_source_json() -> None:
 @pytest.mark.parametrize("name", ["database-connector", "llm-request"])
 def test_vendored_library_passes_no_log(name: str) -> None:
     data = (LIBRARY / f"{name}.cbcomponent.json").read_bytes()
-    assert data.count(b"log=") == 0
+    # The bare ``log=`` keyword; ``conversation_log=`` is a different keyword.
+    assert re.findall(rb"(?<![A-Za-z0-9_])log=", data) == []

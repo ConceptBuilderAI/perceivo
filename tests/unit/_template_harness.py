@@ -32,11 +32,43 @@ STUB_SCRIPT = """import perceivo
 
 @perceivo.agent
 async def slot_stub(input: perceivo.primitives.AgentInput) -> perceivo.primitives.AgentOutput:
-    return perceivo.primitives.AgentOutput(
-        artifact=input.artifact,
-        response_data={"slot_ran": True},
-    )
+{prelude}    return perceivo.primitives.AgentOutput({artifact}response_data={{"slot_ran": True}}, conversation_log="")
 """
+
+#: A JSON artifact built fresh, so it arrives on every path.
+_NEW_ARTIFACT = (
+    "artifact=perceivo.primitives.Artifact("
+    "type=perceivo.primitives.ArtifactType.JSON, data={'slot_ran': True}), "
+)
+
+#: What the stub returns as its artifact, keyed by how its port declares one:
+#: the platform refuses a script whose artifact use contradicts the manifest. A
+#: port that takes an artifact must read it, and one that promises an artifact
+#: must return one on every path -- forwarding the inbound one, or an empty
+#: ``{}``, does not count.
+_STUB_ARTIFACT = {
+    "none": "artifact=None, ",
+    "optional": "artifact=input.artifact, ",
+    "concrete": _NEW_ARTIFACT,
+}
+
+#: The read a port with a concrete inbound artifact needs, kept out of the
+#: returned value so the emitted artifact stays unconditional.
+_READ_ARTIFACT = "    perceivo.log.info('slot input', had_artifact=input.artifact is not None)\n"
+
+
+def _stub_script(art_in: str, art_out: str) -> str:
+    if art_out == "none":
+        kind = "none"
+    elif art_out.startswith("optional("):
+        kind = "optional"
+    else:
+        kind = "concrete"
+    reads = kind != "optional" and art_in != "none" and not art_in.startswith("optional(")
+    return STUB_SCRIPT.format(
+        prelude=_READ_ARTIFACT if reads else "", artifact=_STUB_ARTIFACT[kind]
+    )
+
 
 #: An INVOKE target returns through its IN port, so the stub declares no OUT
 #: port: the platform refuses a declared port that nothing connects to.
@@ -45,6 +77,8 @@ extension_type: AGENT
 input_ports:
   - port_name: input
     port_type: in
+    artifact_type_input: {art_in}
+    artifact_type_output: {art_out}
     response_data:
       slot_ran: boolean - the stub ran
 """
@@ -91,11 +125,19 @@ def fill_slots(project: Path, dest: Path) -> tuple[Path, list[str]]:
                 )
                 orch._port_registry[port_id] = node.id
             stub = f"slot_stub_{len(stubs) + 1}"
-            (dest / f"{stub}.py").write_text(STUB_SCRIPT, encoding="utf-8", newline="\n")
-            (dest / f"{stub}.yaml").write_text(STUB_MANIFEST, encoding="utf-8", newline="\n")
             spec = declared.get((node.id, key), {})
             art_in = spec.get("artifact_type_input") or "json"
             art_out = spec.get("artifact_type_output") or "json"
+            (dest / f"{stub}.py").write_text(
+                _stub_script(art_in, art_out), encoding="utf-8", newline="\n"
+            )
+            # The stub's manifest declares what its port carries, so the
+            # platform's contract check reads the same types the edge does.
+            (dest / f"{stub}.yaml").write_text(
+                STUB_MANIFEST.format(art_in=art_in, art_out=art_out),
+                encoding="utf-8",
+                newline="\n",
+            )
             stub_node = orch.add_node(
                 stub,
                 "AGENT",

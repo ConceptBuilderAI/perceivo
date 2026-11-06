@@ -8,8 +8,10 @@ remedy specific to both.
 from __future__ import annotations
 
 import ast
+import importlib
 import inspect
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -116,7 +118,7 @@ async def test_a_413_is_a_publish_error_stating_the_hmac_cap(api, project):
     assert not isinstance(err.value, AuthenticationError)
     assert err.value.status_code == 413
     assert "1 MiB" in err.value.remedy
-    assert "no such limit" in err.value.remedy
+    assert "16 MiB" in err.value.remedy
     assert err.value.remedy in str(err.value)
 
 
@@ -251,3 +253,65 @@ def test_no_vendored_module_uses_the_api_v1_prefix_in_code():
         if "/api/v1" in value or any(h in value for h in _HOSTS)
     ]
     assert found == []
+
+
+# --- refusals raised before anything is sent ---------------------------------
+
+_publish_module = importlib.import_module("perceivo.orchestration.publish")
+
+
+async def test_a_component_failing_validation_is_refused_before_sending(api, project, monkeypatch):
+    error = SimpleNamespace(id="VAL-SCRIPT-001", severity="error", message="no run method")
+    failing = SimpleNamespace(
+        name="summarize",
+        component_type="AGENT",
+        report=SimpleNamespace(valid=False, errors=[error]),
+    )
+    monkeypatch.setattr(_publish_module, "validate_bundle_components", lambda bundle: [failing])
+    with pytest.raises(PublishError) as raised:
+        await publish(project, credentials=MODES["api_key"]())
+    exc = raised.value
+    assert exc.status_code is None
+    assert "refused before sending: 1 component(s) fail validation: summarize" in str(exc)
+    assert exc.remedy == _publish_module._INVALID_REMEDY
+    assert [c["id"] for c in exc.checks] == ["VAL-SCRIPT-001"]
+    assert "summarize (AGENT): no run method" in exc.checks[0]["message"]
+    assert api.api_requests == []
+
+
+async def test_a_review_declaration_error_is_refused_before_sending(api, project, monkeypatch):
+    import perceivo.validator as validator
+
+    checks = [
+        SimpleNamespace(id="VAL-REVIEW-001", severity="error", title="t", message="no survey"),
+        SimpleNamespace(id="VAL-REVIEW-002", severity="warning", title="t", message="kept"),
+    ]
+    monkeypatch.setattr(
+        validator, "validate_orchestration", lambda *a, **k: SimpleNamespace(checks=checks)
+    )
+    with pytest.raises(PublishError) as raised:
+        await publish(project, credentials=MODES["api_key"]())
+    exc = raised.value
+    assert exc.status_code is None
+    assert "refused before sending: 1 REVIEW check(s) failed" in str(exc)
+    assert "[VAL-REVIEW-001] no survey" in str(exc)
+    assert [c["id"] for c in exc.checks] == ["VAL-REVIEW-001"]
+    assert api.api_requests == []
+
+
+async def test_a_project_without_orchestration_yaml_skips_the_review_gate(tmp_path):
+    _publish_module._refuse_review_errors(tmp_path)  # orchestration_to_bundle reports it
+
+
+async def test_an_oversized_signed_body_is_refused_before_sending(api, project, monkeypatch):
+    from perceivo._internal import transport
+
+    async def too_large(*args, **kwargs):
+        raise transport.BodyTooLargeError(10**9)
+
+    monkeypatch.setattr(transport, "request", too_large)
+    with pytest.raises(PublishError) as raised:
+        await publish(project, credentials=MODES["api_key"]())
+    assert raised.value.status_code is None
+    assert "refused before sending: the request body is 1000000000 bytes" in str(raised.value)
+    assert raised.value.remedy == _publish_module._TOO_LARGE_REMEDY

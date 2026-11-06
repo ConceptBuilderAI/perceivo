@@ -420,25 +420,30 @@ async def test_milvus_search_falls_back_to_seed_hits_and_one_empty_query():
     assert await MockMilvus(None).search("empty", [[1]]) == [[]]
 
 
-async def test_milvus_search_ranks_by_the_collection_metric():
-    # COSINE and IP report a similarity (best hit highest); L2 a distance (best lowest).
-    # A consumer that merges hits across collections and sorts highest-first must keep
-    # the first-ranked hits, as it does against Milvus.
-    mv = MockMilvus({})
-    await mv.create_collection("cos")
-    await mv.create_collection("l2", metric_type="l2")
-    for name in ("cos", "l2", "implicit"):
-        await mv.insert(name, [[1], [2], [3]])
-    for name in ("cos", "implicit"):
-        scores = [hit["distance"] for hit in (await mv.search(name, [[0]], top_k=3))[0]]
-        assert scores == sorted(scores, reverse=True) and scores[0] == 0.95
-    scores = [hit["distance"] for hit in (await mv.search("l2", [[0]], top_k=3))[0]]
-    assert scores == [0.05, 0.06, 0.07]
-
-
 async def test_milvus_delete_removes_only_listed_ids():
     mv = MockMilvus({})
     await mv.insert("c", [[1], [2]])
     assert await mv.delete("c", filter_expr="x > 1") == {"delete_count": 0}
     assert await mv.delete("c", ids=["c-0", "absent"]) == {"delete_count": 1}
     assert [h["id"] for h in (await mv.search("c", [[0]]))[0]] == ["c-1"]
+
+
+async def test_milvus_seed_preloads_named_collections():
+    mv = MockMilvus(
+        {"collections": {"kb": [{"text": "Refunds take 14 days.", "metadata": {"source": "kb"}}]}}
+    )
+    assert await mv.list_collections() == ["kb"]
+    assert await mv.has_collection("kb")
+    hits = await mv.search("kb", [[0.1]])
+    assert hits[0][0]["entity"] == {"text": "Refunds take 14 days.", "metadata": {"source": "kb"}}
+    assert hits[0][0]["id"] == "kb-0"
+    assert not await mv.has_collection("other")
+
+
+def test_milvus_seed_collections_must_be_names_or_a_mapping():
+    import pytest
+
+    from perceivo.types.errors import ConfigurationError
+
+    with pytest.raises(ConfigurationError):
+        MockMilvus({"collections": "kb"})

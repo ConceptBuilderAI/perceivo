@@ -40,7 +40,7 @@ The smallest useful orchestration: one start, one agent, one end. You need an Op
 1. **Install.**
 
    ```bash
-   pip install perceivo==1.0.0
+   pip install perceivo==1.0.1
    ```
 
 2. **Set your key.** Put `OPENAI_API_KEY=<your key>` in a `.env` file in this folder, or set

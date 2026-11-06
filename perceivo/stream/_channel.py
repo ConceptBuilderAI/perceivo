@@ -143,7 +143,9 @@ async def peek() -> Optional[ConversationMessage]:
         # Check if user sent a cancel message
         msg = await perceivo.stream.peek()
         if msg and "cancel" in msg.text.lower():
-            return perceivo.primitives.AgentOutput(artifact=cancelled_artifact)
+            return perceivo.primitives.AgentOutput(
+                artifact=cancelled_artifact, conversation_log="Cancelled by the user"
+            )
         ```
     """
     ext = _ExecutionContext.get_ext()

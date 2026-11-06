@@ -82,5 +82,8 @@ def _write_template(name: str, template_key: str, directory: Path) -> None:
     py_file = directory / f"{name}.py"
     yaml_file = directory / f"{name}.yaml"
 
-    py_file.write_text(render_script(template["script"], name), encoding="utf-8")
-    yaml_file.write_text(render_manifest(template["manifest"], name), encoding="utf-8")
+    if template["script"] is not None:  # a REVIEW has no script
+        py_file.write_text(render_script(template["script"], name), encoding="utf-8")
+    manifest = template["manifest"]
+    assert manifest is not None  # every skeleton carries a manifest
+    yaml_file.write_text(render_manifest(manifest, name), encoding="utf-8")

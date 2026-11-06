@@ -269,7 +269,7 @@ class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
         perceivo.log.info("cut: working")
-        return AgentOutput(artifact=None, response_data={})
+        return AgentOutput(artifact=None, response_data={}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 

@@ -1,7 +1,7 @@
 """Coverage-focused unit tests for ``perceivo.validator._orchestration._structure``.
 
-Covers mainflow structure (START/END presence, bad targets), what may source an
-edge into END, and FSM nesting depth — including the cycles, which must be
+Covers mainflow structure (START/END presence), what port may source an edge
+into END, and FSM nesting depth — including the cycles, which must be
 rejected without recursing, and the memoization of shared descendants.
 """
 
@@ -21,7 +21,7 @@ from .fixtures_orch_validator import _type_fn
 # ---------------------------------------------------------------------------
 
 
-def test_mainflow_structure_missing_start_and_end_and_bad_target():
+def test_mainflow_structure_missing_start_and_end():
     nodes = [
         {"id": "a", "component_type": "AGENT"},
         {"id": "p", "component_type": "POLICY"},
@@ -30,14 +30,14 @@ def test_mainflow_structure_missing_start_and_end_and_bad_target():
         {"id": "pa_out", "node_id": "a"},
         {"id": "pp_in", "node_id": "p"},
     ]
-    # Mainflow edge whose target is a POLICY node (invalid on mainflow).
+    # A POLICY on the chain is the port-mode rules' finding, not this one's.
     edges = [{"source_port_id": "pa_out", "target_port_id": "pp_in", "kind": "MAINFLOW"}]
     node_type = _type_fn({"a": "AGENT", "p": "POLICY"})
     checks = _validate_mainflow_structure(nodes, edges, ports, node_type)
     ids = {c.id for c in checks}
     assert "ORCH-FLOW-001" in ids  # 0 START nodes
     assert "ORCH-FLOW-002" in ids  # 0 END nodes
-    assert any(c.title == "Invalid mainflow component" for c in checks)
+    assert ids == {"ORCH-FLOW-001", "ORCH-FLOW-002"}
 
 
 def test_mainflow_structure_valid_single_start_end():
@@ -53,20 +53,20 @@ def test_mainflow_structure_valid_single_start_end():
     assert checks == []
 
 
-def test_end_connections_flags_non_mainflow_source():
-    nodes = [{"id": "e", "component_type": "END"}, {"id": "pol"}]
+def test_end_connections_flags_a_state_port_source():
+    nodes = [{"id": "e", "component_type": "END"}, {"id": "fsm"}]
     port_map = {
-        "src": {"id": "src", "node_id": "pol"},
+        "src": {"id": "src", "node_id": "fsm", "port_type": "state"},
         "tgt": {"id": "tgt", "node_id": "e"},
         "orphan": {"id": "orphan", "node_id": "nope"},
     }
     edges = [
-        {"source_port_id": "src", "target_port_id": "tgt"},  # POLICY -> END : error
+        {"source_port_id": "src", "target_port_id": "tgt"},  # state port -> END : error
         {"source_port_id": "src", "target_port_id": "missing"},  # target_port None : skip
         {"source_port_id": "src", "target_port_id": "orphan"},  # target not END : skip
         {"source_port_id": "missing", "target_port_id": "tgt"},  # source_port None : skip
     ]
-    node_type = _type_fn({"e": "END", "pol": "POLICY"})
+    node_type = _type_fn({"e": "END", "fsm": "FSM"})
     checks = _validate_end_connections(nodes, edges, port_map, node_type)
     assert len(checks) == 1
     assert checks[0].title == "Invalid END connection"

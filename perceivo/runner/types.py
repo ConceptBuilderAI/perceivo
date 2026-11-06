@@ -26,6 +26,9 @@ class NodeShell:
     manifest_path: Optional[str] = None
     project_path: Optional[str] = None
     config: dict[str, Any] = field(default_factory=dict)
+    # The component's own config, as a platform template node carries it; its
+    # ``input_parameters.values`` are the defaults node config overrides.
+    component_config: dict[str, Any] = field(default_factory=dict)
 
     in_ports: list[dict[str, Any]] = field(default_factory=list)
     out_ports: list[dict[str, Any]] = field(default_factory=list)
@@ -38,6 +41,9 @@ class NodeShell:
     input_parameters: dict[str, Any] = field(default_factory=dict)
     secret_bindings: dict[str, str] = field(default_factory=dict)
     fsm_states: list[str] = field(default_factory=list)
+    # The parsed component manifest, when the node names one (REVIEW reads its
+    # survey and review declaration from it).
+    manifest: Optional[dict[str, Any]] = None
 
 
 @dataclass
@@ -53,6 +59,15 @@ class CompileResult:
     additional_packages: list[str] = field(default_factory=list)
 
 
+def has_response_error(response_data: Any) -> bool:
+    """True when *response_data* carries a truthy ``error`` value.
+
+    Components commonly return ``{"error": None}`` (or ``""``, ``{}``, ``[]``) on
+    success, so only a truthy value counts as an error.
+    """
+    return isinstance(response_data, dict) and bool(response_data.get("error"))
+
+
 @dataclass
 class NodeTrace:
     """Per-node execution record for run feedback."""
@@ -64,6 +79,8 @@ class NodeTrace:
     output_keys: list[str] = field(default_factory=list)
     mocks: list[dict[str, Any]] = field(default_factory=list)
     error: Optional[str] = None
+    #: response_data carried a truthy ``error`` value (see :func:`has_response_error`).
+    response_error: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +91,7 @@ class NodeTrace:
             "output_keys": self.output_keys,
             "mocks": self.mocks,
             "error": self.error,
+            "response_error": self.response_error,
         }
 
 
@@ -98,3 +116,12 @@ class ExecutionResult:
     # Declared ``additional_packages`` not installed in this interpreter. Reported,
     # not fatal.
     missing_packages: list[str] = field(default_factory=list)
+    # ``"completed"`` or ``"failed"`` by ``success``, or ``"pending_review"``
+    # when a stop REVIEW parked the run.
+    status: Optional[str] = None
+    # Every review the run created: node, review_request_id, mode, reviewer,
+    # status and, once answered, the answers and the responder.
+    reviews: list[dict[str, Any]] = field(default_factory=list)
+    # Where a parked run's checkpoint was written.
+    checkpoint_path: Optional[str] = None
+    run_id: Optional[str] = None

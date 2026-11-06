@@ -121,8 +121,8 @@ def canonical_content_type(content_type: ContentTypeType) -> str:
         if len(content_type) > 1:
             raise SigningError(
                 "the request carries more than one Content-Type header, which cannot be "
-                "signed: two values is an ambiguity, and a signer that picks one may not "
-                "pick the same one the origin's body parser picks. Send exactly one."
+                "signed because the server's body parser might use a different value "
+                "from the one signed. Send exactly one."
             )
         content_type = content_type[0]
     if isinstance(content_type, (bytes, bytearray, memoryview)):
@@ -203,9 +203,8 @@ def canonical_organization(organization: OrganizationType) -> str:
         if len(organization) > 1:
             raise SigningError(
                 "the request carries more than one Perceivo-Organization header, which "
-                "cannot be signed: two values is an ambiguity, and a signer that picks "
-                "one may not pick the same one the server's tenancy decision picks. "
-                "Send exactly one."
+                "cannot be signed because the server might authorise the request against "
+                "a different value from the one signed. Send exactly one."
             )
         organization = organization[0]
     if isinstance(organization, (bytes, bytearray, memoryview)):
@@ -221,11 +220,9 @@ def canonical_organization(organization: OrganizationType) -> str:
         )
     if not _ORGANIZATION_CHARSET.fullmatch(organization):
         raise SigningError(
-            "Perceivo-Organization must be a LOWERCASE hyphenated 8-4-4-4-12 UUID, or "
-            "absent. It is REJECTED, never normalised, repaired or escaped: uppercase, "
-            "braced and unhyphenated spellings are refused here rather than folded, "
-            "because the value that is signed and the value the server binds must be "
-            "the same bytes in three independent implementations. Pass "
-            "organization=None to mean 'this request carries no such header'."
+            "Perceivo-Organization must be a lowercase hyphenated 8-4-4-4-12 UUID; "
+            "uppercase, braced and unhyphenated spellings are rejected, not normalised, "
+            "so the signed value is exactly the value the server receives. Pass "
+            "organization=None when the request has no Perceivo-Organization header."
         )
     return organization

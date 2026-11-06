@@ -8,7 +8,7 @@ Five families live here:
 * **Vocabulary**: the :class:`~enum.StrEnum` types in :mod:`.enums` that more
   than one plane uses.
 * **Plane-owned results**: the shapes verbs return, in :mod:`.records`.
-* **Envelope and errors**: :class:`.Page` and the seven exception types.
+* **Envelope and errors**: :class:`.Page` and the eight exception types.
 * **Credentials**: :class:`.Credentials`, the public-API credential in one of
   three authentication modes.
 
@@ -28,6 +28,7 @@ from .errors import (
     ContextError,
     NotFoundError,
     PerceivoError,
+    PortNotConnectedError,
     ServiceError,
 )
 from .evaluation import (
@@ -96,6 +97,7 @@ __all__ = [
     "Page",
     "ParamDeclaration",
     "PerceivoError",
+    "PortNotConnectedError",
     "Prediction",
     "PromotionDecision",
     "PropertyDefinition",

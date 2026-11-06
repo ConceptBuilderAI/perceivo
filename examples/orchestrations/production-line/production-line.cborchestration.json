@@ -1,7 +1,7 @@
 {
   "export_version": "1.0",
   "export_type": "orchestration",
-  "exported_at": "2026-10-11T22:56:05.123156Z",
+  "exported_at": "2026-10-30T14:11:48.462743Z",
   "orchestration": {
     "name": "Production Line",
     "description": "A line supervisor agent starts four tool stages - Cut, Weld, Paint, Inspection - each of which calls the next.",
@@ -28,7 +28,7 @@
       "artifact_type_input": null,
       "artifact_type_output": null,
       "script": "import perceivo\nfrom perceivo.primitives import StartInput, StartOutput\n\n\n@perceivo.start\nasync def work_order(input: StartInput) -> StartOutput:\n    \"\"\"Check the work order and send it to the line supervisor.\"\"\"\n    product = input.request_data.get(\"product\", \"\").strip()\n    seconds = int(input.request_data.get(\"seconds_per_stage\", 5))\n\n    if not product:\n        raise ValueError(\"'product' is required.\")\n    if not 1 <= seconds <= 30:\n        raise ValueError(\"'seconds_per_stage' must be between 1 and 30.\")\n\n    return StartOutput(response_data={\"product\": product, \"seconds_per_stage\": seconds})\n",
-      "manifest_yaml": "extension_type: START\nname: Work Order\ndescription: Takes the product to build and how long each stage should take.\ntags:\n  - beginner\n  - start\nexternal_in_port:\n  port_name: external_in\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: none\n  request_data:\n    product:\n      type: string\n      description: What the line should make, for example \"bicycle frame\".\n    seconds_per_stage:\n      type: integer\n      description: How long each of the four stages works, 1 to 30 seconds.\noutput_ports:\n  - port_name: output\n    port_type: out\n    artifact_type_input: json\n    artifact_type_output: none\n    response_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\ninput_parameters: []\ninput_prompt: Name a product and how many seconds each stage should take.\nrequired_secrets: []\n",
+      "manifest_yaml": "extension_type: START\nname: Work Order\ndescription: Takes the product to build and how long each stage should take.\ntags:\n  - beginner\n  - start\nexternal_in_port:\n  port_name: external_in\n  port_type: external_in\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    product:\n      type: string\n      description: What the line should make, for example \"bicycle frame\".\n    seconds_per_stage:\n      type: integer\n      description: How long each of the four stages works, 1 to 30 seconds.\noutput_ports:\n  - port_name: output\n    port_type: out\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\ninput_parameters: []\ninput_prompt: Name a product and how many seconds each stage should take.\nrequired_secrets: []\n",
       "ports": [
         {
           "direction": "IN",
@@ -52,7 +52,7 @@
             }
           },
           "response_data_schema": null,
-          "artifact_type_input": "json",
+          "artifact_type_input": "none",
           "artifact_type_output": "none",
           "artifact_input_schema": null,
           "artifact_output_schema": null,
@@ -84,7 +84,7 @@
               "description": "How long each stage works."
             }
           },
-          "artifact_type_input": "json",
+          "artifact_type_input": "none",
           "artifact_type_output": "none",
           "artifact_input_schema": null,
           "artifact_output_schema": null,
@@ -116,8 +116,8 @@
       "requires_gpu": false,
       "artifact_type_input": null,
       "artifact_type_output": null,
-      "script": "import perceivo\nfrom perceivo.primitives import AgentInput, AgentOutput, Artifact, ArtifactType\n\n\n@perceivo.agent\nasync def line_supervisor(input: AgentInput) -> AgentOutput:\n    \"\"\"Call the first stage and wait while the whole line runs.\"\"\"\n    product = input.request_data[\"product\"]\n    seconds = input.request_data[\"seconds_per_stage\"]\n\n    perceivo.log.info(\"Line Supervisor: starting the line\", product=product)\n\n    # Cut calls Weld, Weld calls Paint, Paint calls Inspection. This one call\n    # returns when Inspection has finished and every stage has handed back.\n    result = await perceivo.flow.invoke(\n        \"first_stage\",\n        request_data={\"product\": product, \"seconds\": seconds, \"traveler\": \"\"},\n    )\n    traveler = result[\"response_data\"][\"traveler\"]\n    passed = result[\"response_data\"][\"passed\"]\n    stages_completed = len(traveler.strip().splitlines())\n\n    perceivo.log.info(\"Line Supervisor: line finished\", stages_completed=stages_completed, passed=passed)\n\n    return AgentOutput(\n        artifact=Artifact(type=ArtifactType.TEXT, data=f\"{product}\\n{traveler}\"),\n        response_data={\"product\": product, \"stages_completed\": stages_completed, \"passed\": passed},\n    )\n",
-      "manifest_yaml": "extension_type: AGENT\nname: Line Supervisor\ndescription: Starts the production line by calling the first stage, Cut, and reports the result.\ntags:\n  - beginner\n  - agent\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: text\n    request_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\n    response_data:\n      product:\n        type: string\n        description: What the line made.\n      stages_completed:\n        type: integer\n        description: How many stages finished.\n      passed:\n        type: boolean\n        description: Whether the product passed inspection.\ntool_ports:\n  - port_name: first_stage\n    port_type: tool\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      product:\n        type: string\n        description: What the line is making.\n      seconds:\n        type: integer\n        description: How long each stage works.\n      traveler:\n        type: string\n        description: The record of stages finished so far (empty to begin).\n    response_data:\n      traveler:\n        type: string\n        description: The record of every stage, ending with Inspection.\n      passed:\n        type: boolean\n        description: Whether the product passed inspection.\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: text\n  artifact_type_output: text\n  response_data:\n    product:\n      type: string\n      description: What the line made.\n    stages_completed:\n      type: integer\n      description: How many stages finished.\n    passed:\n      type: boolean\n      description: Whether the product passed inspection.\ninput_parameters: []\nrequired_secrets: []\n",
+      "script": "import perceivo\nfrom perceivo.primitives import AgentInput, AgentOutput, Artifact, ArtifactType\n\n\n@perceivo.agent\nasync def line_supervisor(input: AgentInput) -> AgentOutput:\n    \"\"\"Call the first stage and wait while the whole line runs.\"\"\"\n    product = input.request_data[\"product\"]\n    seconds = input.request_data[\"seconds_per_stage\"]\n\n    perceivo.log.info(\"Line Supervisor: starting the line\", product=product)\n\n    # Cut calls Weld, Weld calls Paint, Paint calls Inspection. This one call\n    # returns when Inspection has finished and every stage has handed back.\n    result = await perceivo.flow.invoke(\n        \"first_stage\",\n        request_data={\"product\": product, \"seconds\": seconds, \"traveler\": \"\"},\n    )\n    traveler = result[\"response_data\"][\"traveler\"]\n    passed = result[\"response_data\"][\"passed\"]\n    stages_completed = len(traveler.strip().splitlines())\n\n    perceivo.log.info(\"Line Supervisor: line finished\", stages_completed=stages_completed, passed=passed)\n\n    return AgentOutput(\n        artifact=Artifact(type=ArtifactType.TEXT, data=f\"{product}\\n{traveler}\"),\n        response_data={\"product\": product, \"stages_completed\": stages_completed, \"passed\": passed},\n        conversation_log=f\"Line Supervisor: {product} finished {stages_completed} stages; passed: {passed}.\",\n    )\n",
+      "manifest_yaml": "extension_type: AGENT\nname: Line Supervisor\ndescription: Starts the production line by calling the first stage, Cut, and reports the result.\ntags:\n  - beginner\n  - agent\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: text\n    request_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\n    response_data:\n      product:\n        type: string\n        description: What the line made.\n      stages_completed:\n        type: integer\n        description: How many stages finished.\n      passed:\n        type: boolean\n        description: Whether the product passed inspection.\ntool_ports:\n  - port_name: first_stage\n    port_type: tool\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      product:\n        type: string\n        description: What the line is making.\n      seconds:\n        type: integer\n        description: How long each stage works.\n      traveler:\n        type: string\n        description: The record of stages finished so far (empty to begin).\n    response_data:\n      traveler:\n        type: string\n        description: The record of every stage, ending with Inspection.\n      passed:\n        type: boolean\n        description: Whether the product passed inspection.\noutput_ports: []\ninput_parameters: []\nrequired_secrets: []\n",
       "ports": [
         {
           "direction": "OUT",
@@ -736,8 +736,8 @@
       "component_asset_id": null,
       "name": "Work Order",
       "position": {
-        "x": 50,
-        "y": 236
+        "x": 49,
+        "y": 217
       },
       "config": null
     },
@@ -751,10 +751,10 @@
         "y": 220
       },
       "config": {
+        "mainflow_target_node_ref": "node_shipping",
         "port_sides": {
           "first_stage": "bottom"
-        },
-        "mainflow_target_node_ref": "node_shipping"
+        }
       }
     },
     {
@@ -763,8 +763,8 @@
       "component_asset_id": null,
       "name": "Cut",
       "position": {
-        "x": 335,
-        "y": 430
+        "x": 336,
+        "y": 469
       },
       "config": {
         "port_sides": {
@@ -784,8 +784,8 @@
       "component_asset_id": null,
       "name": "Weld",
       "position": {
-        "x": 545,
-        "y": 600
+        "x": 570,
+        "y": 459
       },
       "config": {
         "port_sides": {
@@ -805,8 +805,8 @@
       "component_asset_id": null,
       "name": "Paint",
       "position": {
-        "x": 755,
-        "y": 770
+        "x": 824,
+        "y": 467
       },
       "config": {
         "port_sides": {
@@ -826,8 +826,8 @@
       "component_asset_id": null,
       "name": "Inspection",
       "position": {
-        "x": 965,
-        "y": 940
+        "x": 1072,
+        "y": 445
       },
       "config": {
         "port_sides": {
@@ -847,8 +847,8 @@
       "component_asset_id": null,
       "name": "Shipping",
       "position": {
-        "x": 570,
-        "y": 236
+        "x": 574,
+        "y": 218
       },
       "config": null
     }

@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 
 from ..._internal.home import session_tmp as _session_tmp
 from ...types.errors import ConfigurationError
-from . import _graph_edit
+from ...validator._exposed_in import landing_in
+from . import _graph_edit, _modes
 from ._models import _COMPONENT_PORT_DEFAULTS, Edge, Node
 from ._serialization import (
     orchestration_to_dict,
@@ -26,7 +27,6 @@ from ._serialization import (
 
 logger = logging.getLogger("perceivo.orchestration")
 
-_INVOKE_PORT_TYPES = frozenset({"tool", "policy", "review"})
 _OUT_PORT_TYPES = frozenset({"out", "external_out"})
 _IN_PORT_TYPES = frozenset({"in", "external_in"})
 
@@ -76,6 +76,7 @@ class Orchestration:
         ports: Optional[list[dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         project: Optional[str] = None,
+        mode: Optional[str] = None,
     ) -> Node:
         """Add a component node to the orchestration.
 
@@ -95,27 +96,30 @@ class Orchestration:
             node_id: Optional explicit node ID (auto-generated if omitted).
             extra_ports: Additional ports beyond the defaults for this type.
             ports: The node's complete port list, *replacing* the defaults for
-                this type. Use it when a default port cannot legally be wired:
-                an INVOKE target returns through the same ``in`` port it was
-                called on, so a TOOL used only as a tool has no ``out`` port to
-                connect and ``validate()`` reports it unconnected. Mutually
-                exclusive with ``extra_ports``.
+                this type. Mutually exclusive with ``extra_ports``.
             config: The platform node config, e.g. ``{"execution_mode":
                 "inline", "mainflow_target_node_ref": "node_end"}``. An
                 ORCHESTRATION node has no out-port; its mainflow successor is
                 the config's ``mainflow_target_node_ref``.
             project: For an ORCHESTRATION node, the nested project directory,
                 relative to this orchestration's project directory.
+            mode: ``"pass_through"`` to place the node on the chain from START
+                to END, or ``"respond"`` to have it called from another node's
+                tool/state/review/policy port. Stored as ``config["mode"]``;
+                when omitted, a mode already in ``config`` is kept and a node
+                with none takes the mode its place on the chain gives it.
 
         Returns:
             The created :class:`Node`.
 
         Raises:
             TypeError: If both ``ports`` and ``extra_ports`` are given.
-            ValueError: If a node with the same ID already exists, or if
-                ``script`` is a callable but its source cannot be captured.
+            ValueError: If a node with the same ID already exists, if
+                ``script`` is a callable but its source cannot be captured, or
+                if ``mode`` is not a mode this component type may run in.
         """
         ctype = component_type.upper().strip()
+        mode = _modes.checked_mode(ctype, mode)
         nid = node_id or f"node_{name}"
 
         if nid in self.nodes:
@@ -158,6 +162,8 @@ class Orchestration:
             config=dict(config or {}),
             project=project,
         )
+        if mode is not None:
+            node.config["mode"] = mode
         self.nodes[nid] = node
         logger.debug("Added node: %s (%s)", name, ctype)
         return node
@@ -173,15 +179,23 @@ class Orchestration:
     ) -> Edge:
         """Add an edge between two nodes, inferring its kind from the port types.
 
-        When ``source_port`` names a tool/policy/review port the edge is
-        treated as INVOKE; otherwise it defaults to MAINFLOW. Pass ``kind``
-        explicitly to override.
+        An edge from an ``out`` / ``external_out`` port, a Pass-through out
+        included, is MAINFLOW; every other port (tool, policy, agent, review,
+        state) is INVOKE. Pass ``kind`` explicitly to override. The stored edge
+        always carries its kind.
 
         Default ports:
-            - source: first ``out`` / ``external_out`` port, so an inferred
-              edge is MAINFLOW; with ``kind="INVOKE"`` the edge is INVOKE from
-              that port
+            - source: for a chain hop, the node's Pass-through out, a
+              ``virtual`` port the bundle writer exports as
+              ``config.mainflow_target_node_ref`` (an FSM's unused default
+              ``output`` becomes it); otherwise the first ``out`` /
+              ``external_out`` port
             - target: first ``in`` / ``external_in`` port
+
+        An edge the nodes' modes do not allow is refused here rather than in
+        ``validate()``: a chain hop into or out of a Respond node, a call into a
+        Pass-through node, a second successor of a Pass-through node, and an
+        AGENT ``out`` or ADAPTER ``state`` port; then a second edge on either port.
 
         Args:
             source: Source node.
@@ -194,12 +208,25 @@ class Orchestration:
 
         Returns:
             The created :class:`Edge`.
+
+        Raises:
+            PortModeError: (a ``ValueError``) The edge breaks a mode or a port budget.
         """
-        src_port = self._resolve_source_port(source, source_port)
-        inferred_kind = "INVOKE" if src_port["port_type"] in _INVOKE_PORT_TYPES else "MAINFLOW"
+        if source_port is None and _modes.hands_on_virtually(source, _OUT_PORT_TYPES):
+            src_port = _modes.pass_through_out(self, source)
+        elif (
+            source_port is None
+            and source.component_type == "FSM"
+            and (kind or "MAINFLOW").upper().strip() == "MAINFLOW"
+        ):
+            src_port = _graph_edit.phantom_out_port(self, source)
+        else:
+            src_port = self._resolve_source_port(source, source_port)
+        inferred_kind = "MAINFLOW" if src_port["port_type"] in _OUT_PORT_TYPES else "INVOKE"
         edge_kind = (kind or inferred_kind).upper().strip()
 
         tgt_port = self._resolve_target_port(target, target_port)
+        _modes.refuse_edge(self, source, target, src_port, edge_kind, tgt_port)
 
         edge = Edge(
             source_port_id=src_port["id"],
@@ -241,8 +268,9 @@ class Orchestration:
     def add_library_endpoints(self, **options: Any) -> tuple[Node, Node]:
         """Add the platform library's generic START / END where missing.
 
-        With ``connect=True`` (default) START feeds every node without an
-        inbound mainflow and every node without an outbound one feeds END.
+        With ``connect=True`` (default) START feeds the one node without an
+        inbound mainflow and the one without an outbound feeds END; nodes an
+        INVOKE edge calls are skipped, and 2+ roots or leaves are refused.
         """
         return _graph_edit.add_library_endpoints(self, **options)
 
@@ -253,7 +281,9 @@ class Orchestration:
                 if p["name"] == source_port:
                     return p
             raise ValueError(f"Node '{source.name}' has no port named '{source_port}'.")
-        out_ports = [p for p in source.ports if p["port_type"] in _OUT_PORT_TYPES]
+        out_ports = [
+            p for p in source.ports if p["port_type"] in _OUT_PORT_TYPES and not p.get("virtual")
+        ]
         if not out_ports and source.component_type == "ORCHESTRATION":
             raise ConfigurationError(
                 f"Node '{source.name}' is an ORCHESTRATION node and has no OUT port: "
@@ -274,7 +304,7 @@ class Orchestration:
         in_ports = [p for p in target.ports if p["port_type"] in _IN_PORT_TYPES]
         if not in_ports:
             raise ValueError(f"Node '{target.name}' has no IN ports.")
-        return in_ports[0]
+        return landing_in(in_ports) or in_ports[0]  # a template's merged in, by key
 
     def to_yaml(self) -> str:
         """Serialize the orchestration to YAML format."""
@@ -323,6 +353,7 @@ class Orchestration:
         has_end = any(n.component_type == "END" for n in self.nodes.values())
         if has_start and has_end:
             return
+        _modes.refuse_endpoint_fan(self, start=not has_start, end=not has_end)
 
         nodes_with_edges_in, nodes_with_edges_out = self._mainflow_endpoints()
         ordered_ids = list(self.nodes.keys())
@@ -357,28 +388,18 @@ class Orchestration:
         return nodes_with_edges_in, nodes_with_edges_out
 
     def _inject_start(self, ordered_ids: list[str], nodes_with_edges_in: set[str]) -> None:
-        """Add an auto START node wired to every root (no inbound MAINFLOW)."""
-        roots = [
-            nid
-            for nid in ordered_ids
-            if nid not in nodes_with_edges_in
-            and self.nodes[nid].component_type not in ("START", "END")
-        ]
+        """Add an auto START wired to the one root (no inbound MAINFLOW, no caller)."""
+        roots = _modes.loose_ends(self, [self.nodes[n] for n in ordered_ids], nodes_with_edges_in)
         start = self.add_node("auto_start", "START", node_id="auto_start")
-        for root_id in roots:
-            self.add_edge(start, self.nodes[root_id])
+        for root in roots:
+            self.add_edge(start, root)
 
     def _inject_end(self, ordered_ids: list[str], nodes_with_edges_out: set[str]) -> None:
-        """Add an auto END node wired from every leaf (no outbound MAINFLOW)."""
-        leaves = [
-            nid
-            for nid in ordered_ids
-            if nid not in nodes_with_edges_out
-            and self.nodes[nid].component_type not in ("START", "END")
-        ]
+        """Add an auto END wired from the one leaf (no outbound MAINFLOW, no caller)."""
+        leaves = _modes.loose_ends(self, [self.nodes[n] for n in ordered_ids], nodes_with_edges_out)
         end = self.add_node("auto_end", "END", node_id="auto_end")
-        for leaf_id in leaves:
-            self.add_edge(self.nodes[leaf_id], end)
+        for leaf in leaves:
+            self.add_edge(leaf, end)
 
     @contextlib.contextmanager
     def _runnable_project_dir(self) -> Iterator[str]:

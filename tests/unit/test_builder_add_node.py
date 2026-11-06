@@ -11,7 +11,8 @@ def test_add_node_assigns_expected_default_ports():
     orch = Orchestration("t")
     n = orch.add_node("agent", "AGENT", script="a.py", manifest="a.yaml")
     port_names = {p["name"] for p in n.ports}
-    assert {"input", "output"} <= port_names
+    # An AGENT declares no out port; it chains through its Pass-through out.
+    assert port_names == {"input"}
     for p in n.ports:
         assert p["id"] == f"port_{n.id}_{p['name']}"
         assert p["node_id"] == n.id

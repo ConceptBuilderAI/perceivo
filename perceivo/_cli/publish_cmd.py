@@ -30,7 +30,7 @@ from ._refusals import refusals_as_errors
     "--dry-run",
     is_flag=True,
     default=False,
-    help="Build the bundle but don't POST it.",
+    help="Build and validate the bundle but don't POST it.",
 )
 def publish(
     project_dir: str,

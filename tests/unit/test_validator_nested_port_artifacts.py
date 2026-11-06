@@ -11,6 +11,11 @@ The SDK stamps them too: a port carrying only the request and response
 halves gives a parent edge into a nested node nothing to compare its artifact
 type against, so ``perceivo validate`` would pass a bundle the platform refuses
 on import with ``Port artifact type mismatch``.
+
+The bundle tests use the platform's current ``Company Policy Chatbot - RAG``
+member, verbatim from the ``company-policy-chatbot`` capability seed: every
+component passes the current component validator, so the one finding a test
+expects is the only error it can see.
 """
 
 from __future__ import annotations
@@ -33,10 +38,10 @@ from perceivo.validator._orchestration._nested_ports import (
 FIXTURE = (
     Path(__file__).resolve().parents[1]
     / "fixtures"
-    / "orchestration_company_policy_chatbot_rag_nested.json"
+    / "orchestration_company_policy_chatbot_rag_seed.json"
 )
 # The root START component, and the nested Shield Executor its MAINFLOW edge feeds.
-_ROOT_START = "comp_2"
+_ROOT_START = "comp_8"
 _MISMATCH = (
     "Port artifact type mismatch: source produces 'optional(text)', target expects 'optional(json)'"
 )
@@ -241,6 +246,7 @@ def test_the_bundle_the_platform_accepts_still_validates(
 ) -> None:
     report = _validate(rag_bundle, tmp_path)
     assert report.valid, [(c.id, c.message) for c in report.errors]
+    assert report.errors == []
 
 
 def test_a_start_artifact_the_nested_child_cannot_take_is_rejected(

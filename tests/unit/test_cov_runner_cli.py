@@ -64,7 +64,7 @@ async def test_execute_node_restores_parent_config_after_invoke(should_fail):
                 raise RuntimeError("child failed")
             from perceivo.primitives import AgentOutput
 
-            return AgentOutput(artifact=_NONE_ART, response_data={"ok": True})
+            return AgentOutput(artifact=_NONE_ART, response_data={"ok": True}, conversation_log="")
 
     executor._component_instances["target"] = Component()
 
@@ -275,7 +275,9 @@ async def test_execute_component_unsupported_and_error():
         async def run(self, inp):
             from perceivo.primitives import AgentOutput, Artifact, ArtifactType
 
-            return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="x"))
+            return AgentOutput(
+                artifact=Artifact(type=ArtifactType.TEXT, data="x"), conversation_log=""
+            )
 
     bad = await _execute_component(_R(), "WIDGET", _NONE_ART, {})
     assert (bad.success, "Unsupported" in bad.error) == (False, True)

@@ -22,7 +22,7 @@ _NO_TYPE = "class C:\n    async def run(self, inp):\n        return None\nENTRY_
 
 
 def _typeless_node(tmp_path: Path) -> Path:
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path)
     orch = project / "orchestration.yaml"
     graph = yaml.safe_load(orch.read_text(encoding="utf-8"))
     for node in graph["nodes"]:
@@ -40,7 +40,8 @@ def test_a_typeless_node_with_an_unreadable_manifest_keeps_val_type(
     reason = make(project / "agent.yaml")
     report = validate_orchestration(str(project), validate_scripts=True)
     ids = sorted(c.id for c in report.checks if c.id.startswith("agent.py/"))
-    assert ids == ["agent.py/MAN-FORMAT-001", "agent.py/VAL-ENTRY-001", "agent.py/VAL-TYPE-001"]
+    # Without a type the platform validator cannot run: only the SDK's own two remain.
+    assert ids == ["agent.py/MAN-FORMAT-001", "agent.py/VAL-TYPE-001"]
     (message,) = [c.message for c in report.checks if c.id == "agent.py/MAN-FORMAT-001"]
     assert message == f"The manifest cannot be read: {reason}"
 

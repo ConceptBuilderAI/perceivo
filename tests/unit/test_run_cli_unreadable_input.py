@@ -28,13 +28,27 @@ _AGENT = """class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         return AgentOutput(
-            artifact=Artifact(type=ArtifactType.TEXT, data="hi"), response_data={"ok": True}
+            artifact=Artifact(type=ArtifactType.TEXT, data="hi"), response_data={"ok": True},
+            conversation_log="",
         )
 ENTRY_CLASS = "AgentC"
 """
 
 # A declared encoding lets Python import the script; export still refuses it.
 _LATIN1_AGENT = b"# -*- coding: latin-1 -*-\n# caf\xe9\n" + _AGENT.encode()
+
+
+@pytest.fixture(autouse=True)
+def _perceivo_logger_already_routed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the state every CLI call after the first in a process sees.
+
+    ``_route_logs_to_stderr`` attaches its stderr handler once per process. The
+    first CliRunner call therefore binds it to that runner's stderr, and a run
+    that logs before refusing (``setup-inline``) gets ``[INFO]`` lines ahead of
+    the ``Error:`` line. Which test is first depends on order and on the xdist
+    worker, so ``result.stderr`` equality is pinned to the already-routed state.
+    """
+    monkeypatch.setattr(logging.getLogger("perceivo"), "handlers", [logging.NullHandler()])
 
 
 def _refused(args: list[str], reason: str) -> None:
@@ -208,7 +222,7 @@ class C:
         if data.get("go"):
             await perceivo.flow.invoke("maybe", {}, inp.artifact)
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="a"),
-                           response_data=data)
+                           response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -230,7 +244,7 @@ class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="a"),
-                           response_data=dict(inp.request_data or {}))
+                           response_data=dict(inp.request_data or {}), conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -279,12 +293,13 @@ def test_a_nested_orchestration_yaml_reached_through_a_port_is_refused_as_valida
     assert not [r for r in caplog.records if r.exc_info or "Traceback" in r.getMessage()]
 
 
-# Both entries otherwise swallow what they raise, a REVIEW to auto-approve locally.
+# A setup otherwise swallows what it raises. (A REVIEW used to be here too; its
+# script no longer runs at all -- see the test below.)
 @pytest.mark.parametrize("mode", ["subprocess", "inline"])
 @pytest.mark.parametrize(
     ("ctype", "script"),
-    [("REVIEW", _INVOKING_REVIEW), ("AGENT", _INVOKING_SETUP)],
-    ids=["review", "setup"],
+    [("AGENT", _INVOKING_SETUP)],
+    ids=["setup"],
 )
 def test_a_child_a_review_or_setup_reaches_through_a_port_is_refused_as_validate_names_it(
     tmp_path: Path,
@@ -301,6 +316,23 @@ def test_a_child_a_review_or_setup_reaches_through_a_port_is_refused_as_validate
     with caplog.at_level(logging.DEBUG):
         _refused(_run_orchestration(parent), message)
     assert not [r for r in caplog.records if r.exc_info or "Traceback" in r.getMessage()]
+
+
+@pytest.mark.parametrize("mode", ["subprocess", "inline"])
+def test_a_review_script_that_would_reach_an_unreadable_child_is_never_run(
+    tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The platform never executes a REVIEW script, so the
+    child its script would invoke is never reached and the run is not refused."""
+    monkeypatch.chdir(tmp_path)
+    parent = _invoking_parent(tmp_path / "parent", mode, "REVIEW", _INVOKING_REVIEW)
+    (parent / "a.yaml").write_text(
+        "name: a\nextension_type: REVIEW\nsurvey_mode: static\nreview_mode: stop\n", "utf-8"
+    )
+    _not_utf8(parent / "nested" / "c" / "orchestration.yaml")
+    result = CliRunner().invoke(perceivo_cli, _run_orchestration(parent))
+    assert result.exit_code == 0, result.output
+    assert "RESULT: PASS" in result.stdout, result.stdout
 
 
 @pytest.mark.parametrize("mode", ["subprocess", "inline"])

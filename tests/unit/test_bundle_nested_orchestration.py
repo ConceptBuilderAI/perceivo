@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -47,7 +48,7 @@ _EXTERNAL_PORT = {
 
 def _component(project: Path, stem: str, ctype: str) -> None:
     (project / f"{stem}.py").write_bytes(f"# {stem}\n".encode())
-    manifest: dict[str, object] = {"extension_type": ctype, "name": stem}
+    manifest: dict[str, Any] = {"extension_type": ctype, "name": stem}
     if ctype in _EXTERNAL_PORT:
         section, port = _EXTERNAL_PORT[ctype]
         manifest[section] = port

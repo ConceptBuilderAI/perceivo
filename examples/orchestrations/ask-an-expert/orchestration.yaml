@@ -17,6 +17,8 @@ nodes:
   position:
     x: 360
     y: 200
+  config:
+    mainflow_target_node_ref: node_reply
 - id: node_reply
   name: Reply
   component_type: END
@@ -43,12 +45,6 @@ ports:
   port_type: in
   base_schema: AgentIn
   direction: IN
-- id: port_expert_output
-  node_id: node_expert
-  name: output
-  port_type: out
-  base_schema: AgentOut
-  direction: OUT
 - id: port_reply_input
   node_id: node_reply
   name: input
@@ -63,7 +59,4 @@ ports:
 edges:
 - source_port_id: port_intake_output
   target_port_id: port_expert_input
-  kind: MAINFLOW
-- source_port_id: port_expert_output
-  target_port_id: port_reply_input
   kind: MAINFLOW

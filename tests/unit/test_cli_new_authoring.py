@@ -51,13 +51,24 @@ def _named(root: Path, filename: str) -> list[str]:
 # --- new adapter / new review ---------------------------------------------------
 
 
-@pytest.mark.parametrize("kind", ["adapter", REVIEW])
-def test_new_component_scaffold_validates(tmp_path, kind):
-    scaffolded = _invoke(["new", kind, "thing", DIR_FLAG, str(tmp_path)])
+def test_new_adapter_scaffold_validates(tmp_path):
+    scaffolded = _invoke(["new", "adapter", "thing", DIR_FLAG, str(tmp_path)])
     assert scaffolded.exit_code == 0, scaffolded.output
     script, manifest = str(tmp_path / "thing.py"), str(tmp_path / "thing.yaml")
     result = _invoke(["validate", COMPONENT, script, manifest])
     assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("verb", ["new", "create"])
+def test_new_review_scaffold_is_a_manifest_with_no_finding(tmp_path, verb):
+    """``perceivo create review`` writes the manifest alone (a
+    REVIEW has no script), and it validates with 0 errors and 0 warnings."""
+    scaffolded = _invoke([verb, REVIEW, "thing", DIR_FLAG, str(tmp_path)])
+    assert scaffolded.exit_code == 0, scaffolded.output
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["thing.yaml"]
+    result = _invoke(["validate", COMPONENT, str(tmp_path / "thing.yaml")])
+    assert result.exit_code == 0, result.output
+    assert "0 errors, 0 warnings" in result.output
 
 
 def test_new_adapter_scaffold_runs(tmp_path):
@@ -71,7 +82,7 @@ def test_new_adapter_scaffold_runs(tmp_path):
 
 def test_new_review_scaffold_runs_and_is_auto_approved(tmp_path):
     _invoke(["new", REVIEW, "check", DIR_FLAG, str(tmp_path)])
-    result = _invoke(["run", COMPONENT, str(tmp_path / "check.py"), "--json"])
+    result = _invoke(["run", COMPONENT, str(tmp_path / "check.yaml"), "--json"])
     assert result.exit_code == 0, result.output
     assert '"approved": true' in result.output
 
@@ -82,23 +93,22 @@ def test_new_review_manifest_declares_review(tmp_path):
     assert manifest.startswith("extension_type: REVIEW\n")
 
 
-# The upstream response_data keys the engine's REVIEW handler reads; each is optional.
-_REVIEW_HANDLER_KEYS = {
-    "survey_spec",
-    "review_artifacts",
-    "context",
-    "assignee_user_sub",
-    "assignee_group_id",
-}
-
-
-def test_new_review_manifest_declares_the_keys_the_review_handler_reads(tmp_path):
+def test_new_review_manifest_is_the_ac11_declaration_on_one_bidirectional_port(tmp_path):
+    """The survey and review_mode are manifest keys; the single IN port takes what
+    the reviewer sees and returns one response key per question name (the
+    platform creates a REVIEW with no OUT port)."""
     _invoke(["new", REVIEW, "check", DIR_FLAG, str(tmp_path)])
-    manifest = yaml.safe_load((tmp_path / "check.yaml").read_text(encoding=UTF8))
+    text = (tmp_path / "check.yaml").read_text(encoding=UTF8)
+    manifest = yaml.safe_load(text)
+    assert manifest["survey_mode"] == "static"
+    assert manifest["review_mode"] == "stop"
+    assert "continue | pause | stop" in text
+    names = [q["name"] for q in manifest["survey_spec"]]
+    assert names == ["approved", "feedback"]
     (port,) = manifest["input_ports"]
-    fields = port["request_data"]
-    assert set(fields) == _REVIEW_HANDLER_KEYS
-    assert all(field["required"] is False for field in fields.values())
+    assert port["request_data"]["content"]["required"] is True
+    assert list(port["response_data"]) == names
+    assert "output_ports" not in manifest and "review_ports" not in manifest
 
 
 # --- new orchestration --template ---------------------------------------------------

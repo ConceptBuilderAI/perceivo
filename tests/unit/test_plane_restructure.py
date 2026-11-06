@@ -24,6 +24,7 @@ about what ``LocalExtensionManager`` does.
 from __future__ import annotations
 
 import inspect
+from collections.abc import Awaitable, Callable
 
 import pytest
 
@@ -190,7 +191,9 @@ def local_runtime():
 
 @pytest.mark.asyncio
 async def test_stream_token_returns_none_under_the_local_runtime(local_runtime) -> None:
-    assert await perceivo.stream.token("hello") is None  # type: ignore[func-returns-value]
+    # Typed as returning object so the assertion on its None result type-checks.
+    token: Callable[[str], Awaitable[object]] = perceivo.stream.token
+    assert await token("hello") is None
 
 
 @pytest.mark.asyncio

@@ -16,13 +16,16 @@ in-process async execution (no Ray, no cloud services required).
 from typing import Any
 
 from ..types.pagination import Page
+from ._review import ReviewOptions
 from .executor import run_component, run_orchestration
 from .history import RunHistory as _RunHistory
 from .history import RunRecord
 from .stream import run_stream
 
-#: The runner's four verbs and the ``RunRecord`` type they return.
+#: The runner's four verbs, the ``RunRecord`` type they return and the
+#: ``ReviewOptions`` that ``run_component`` / ``run_orchestration`` take.
 __all__ = [
+    "ReviewOptions",
     "RunRecord",
     "history",
     "run_component",

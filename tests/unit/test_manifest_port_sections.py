@@ -22,18 +22,14 @@ import yaml
 
 from perceivo._bundle.component import _DIR_BY_PORT_TYPE, _FIXED_SECTIONS
 from perceivo._bundle.component import _TYPED_SECTIONS as _BUNDLE_TYPED_SECTIONS
-from perceivo.validator._component_tables import (
-    ALL_COMPONENT_TYPES,
-    unknown_component_type_message,
-)
+from perceivo.validator._component_tables import ALL_COMPONENT_TYPES
 from perceivo.validator._orchestration._edges import (
     _DIR_BY_PORT_TYPE as _EDGE_DIR_BY_PORT_TYPE,
 )
 from perceivo.validator._port_rules import (
     _DIRECTION_BY_PORT_TYPE,
     _MANIFEST_PORT_SECTIONS,
-    _PORT_BUDGETS,
-    _RULE_GROUPS,
+    ORCHESTRATION_PORT_RULES,
     _manifest_ports,
     validate_port_rules,
 )
@@ -103,8 +99,9 @@ def test_every_section_is_one_the_platform_reads():
 
 def test_the_section_table_covers_every_port_type():
     """No port type may be unreachable from a manifest: a type with no section
-    can only be declared in the flat ``ports`` list."""
-    assert {pt for pt, _ in _MANIFEST_PORT_SECTIONS.values()} == set(_DIR_BY_PORT_TYPE)
+    can only be declared in the flat ``ports`` list. A POLICY's ``agent`` port is
+    that case on the platform too: it reads no ``agent_ports`` section."""
+    assert {pt for pt, _ in _MANIFEST_PORT_SECTIONS.values()} == set(_DIR_BY_PORT_TYPE) - {"agent"}
 
 
 # ---------------------------------------------------------------------------
@@ -192,22 +189,17 @@ def test_an_input_port_may_override_its_own_type():
 def test_control_ports_do_not_count_against_the_out_budget():
     """The finding this pins: grouping on direction made every tool port an OUT
     port, so an agent with sixteen tools reported seventeen outputs.
-    The platform budgets an AGENT's ``out`` ports 0-1 and its ``tool`` ports
+    The platform budgets an AGENT's ``out`` ports at 0 and its ``tool`` ports
     0-50 separately."""
     ports = _manifest_ports(yaml.safe_load(SECTIONED))
-    assert not validate_port_rules("AGENT", ports)
+    assert not validate_port_rules("AGENT", [p for p in ports if p["port_type"] != "out"])
 
 
-def test_a_second_output_port_is_still_a_finding():
+def test_an_output_port_is_still_a_finding():
     """Two-arm control for the test above: if the OUT budget stopped counting
     altogether, that test would pass for the wrong reason."""
-    # SECTIONED is dedented, so its section items sit at two spaces. Asserting
-    # the substitution landed keeps a stale indent from making this vacuous.
-    one = "  - port_name: out\n    port_type: out\n"
-    source = SECTIONED.replace(one, one + "  - port_name: out2\n    port_type: out\n")
-    assert source != SECTIONED, "the second OUT port was never added"
-    findings = validate_port_rules("AGENT", _manifest_ports(yaml.safe_load(source)))
-    assert any("at most 1 OUT port (found 2)" in c.message for c in findings), [
+    findings = validate_port_rules("AGENT", _manifest_ports(yaml.safe_load(SECTIONED)))
+    assert any("AGENT requires 0 'out' ports" in c.message for c in findings), [
         c.message for c in findings
     ]
 
@@ -216,7 +208,7 @@ def test_a_manifest_that_declares_no_ports_is_a_finding_not_a_pass():
     """The inert-gate case. ``_manifest_ports`` returns ``[]`` here, and ``[]``
     is a real answer for a TOOL: it needs exactly one IN port."""
     findings = validate_port_rules("TOOL", _manifest_ports({"extension_type": "TOOL"}))
-    assert any("exactly 1 IN port (found 0)" in c.message for c in findings), [
+    assert any("TOOL requires 1 'in' ports; found 0." in c.message for c in findings), [
         c.message for c in findings
     ]
 
@@ -239,13 +231,14 @@ def test_a_manifest_that_declares_no_ports_is_a_finding_not_a_pass():
 PLATFORM_PORT_RULES: dict[str, dict[str, object]] = {
     "AGENT": {
         "in": 1,
-        "out": {"min": 0, "max": 1},
+        "out": 0,
         "tool": {"min": 0, "max": 50},
         "review": {"min": 0, "max": 1},
         "state": 0,
         "policy": 0,
         "external_in": 0,
         "external_out": 0,
+        "agent": 0,
     },
     "TOOL": {
         "in": 1,
@@ -256,6 +249,7 @@ PLATFORM_PORT_RULES: dict[str, dict[str, object]] = {
         "review": 0,
         "external_in": 0,
         "external_out": 0,
+        "agent": 0,
     },
     "FSM": {
         "in": 1,
@@ -266,26 +260,18 @@ PLATFORM_PORT_RULES: dict[str, dict[str, object]] = {
         "review": 0,
         "external_in": 0,
         "external_out": 0,
-    },
-    "LAYER": {
-        "in": 1,
-        "policy": 1,
-        "state": {"min": 0, "max": 50},
-        "out": 0,
-        "tool": 0,
-        "review": 0,
-        "external_in": 0,
-        "external_out": 0,
+        "agent": 0,
     },
     "POLICY": {
         "in": 1,
         "out": 0,
-        "tool": {"min": 0, "max": 50},
+        "tool": {"min": 0, "max": 1},
         "state": 0,
         "policy": 0,
         "review": 0,
         "external_in": 0,
         "external_out": 0,
+        "agent": {"min": 0, "max": 1},
     },
     "START": {
         "external_in": 1,
@@ -296,10 +282,12 @@ PLATFORM_PORT_RULES: dict[str, dict[str, object]] = {
         "state": 0,
         "review": 0,
         "external_out": 0,
+        "agent": 0,
     },
     "END": {
         "in": 1,
         "external_out": 1,
+        "agent": 0,
         "out": 0,
         "external_in": 0,
         "tool": 0,
@@ -308,104 +296,59 @@ PLATFORM_PORT_RULES: dict[str, dict[str, object]] = {
         "review": 0,
     },
     "REVIEW": {
-        "in": {"min": 0, "max": 1},
-        "review": {"min": 0, "max": 1},
-        "out": {"min": 0, "max": 1},
-        "tool": {"min": 0, "max": 50},
+        "in": 1,
+        # The review port lives on the caller (an AGENT); a REVIEW carries none.
+        "review": 0,
+        "out": 0,
+        "tool": 0,
         "state": 0,
         "policy": 0,
         "external_in": 0,
         "external_out": 0,
+        "agent": 0,
     },
     "ADAPTER": {
         "in": 1,
-        "state": {"min": 0, "max": 50},
+        "state": 0,
         "out": 0,
         "tool": 0,
         "policy": 0,
         "review": 0,
         "external_in": 0,
         "external_out": 0,
+        "agent": 0,
     },
 }
 
 
-def _as_sdk_budget(rule: dict[str, object]) -> dict[str, object]:
-    """The platform's encoding in the SDK's: ``{"min","max"}`` becomes a tuple."""
-    return {
-        group: (value["min"], value["max"]) if isinstance(value, dict) else value
-        for group, value in rule.items()
-    }
+def test_the_budget_table_is_the_platform_table():
+    """The one budget table is the vendored platform table. Group by group, count
+    by count: a looser budget passes locally and is refused on upload."""
+    assert PLATFORM_PORT_RULES == ORCHESTRATION_PORT_RULES
 
 
-def test_the_sdk_budgets_are_the_platform_budgets():
-    """Group by group, count by count. Not a subset check — a looser SDK budget
-    passes locally and 422s on upload, which is worse than no check at all."""
-    expected = {
-        ctype: _as_sdk_budget(rule)
-        for ctype, rule in PLATFORM_PORT_RULES.items()
-        if ctype != "LAYER"  # not an SDK component type; see below
-    }
-    assert expected == _PORT_BUDGETS
-
-
-def test_layer_is_not_a_component_type():
-    """The platform still carries LAYER as a duplicate of FSM until its data
-    migrates. The SDK has no LAYER: no budget, no folding onto FSM, and the
-    type is refused before any port is counted."""
-    assert PLATFORM_PORT_RULES["LAYER"] == PLATFORM_PORT_RULES["FSM"]
-    assert "LAYER" not in _PORT_BUDGETS
-    ports = [{"port_type": "in"}, {"port_type": "policy"}, {"port_type": "out"}]
-    assert [c.message for c in validate_port_rules("LAYER", ports)] == [
-        unknown_component_type_message("LAYER")
-    ]
-    assert validate_port_rules("FSM", ports)
-
-
-def test_every_budget_names_every_group():
-    """``_budget_findings`` indexes the budget with every group in
-    ``_RULE_GROUPS``. A missing key is then a ``KeyError`` on a visible hole
-    rather than a rule that quietly does not run — but only if it is missing
-    here too, so hold the invariant on both sides."""
-    for ctype, budget in _PORT_BUDGETS.items():
-        assert set(budget) == set(_RULE_GROUPS), ctype
+def test_layer_has_no_budget():
+    """LAYER was removed with no alias, so nothing budgets it as an FSM."""
+    assert "LAYER" not in ORCHESTRATION_PORT_RULES
 
 
 def test_types_the_platform_does_not_budget_are_not_budgeted_here():
-    """SCORING, FEATURE, TRAINING, INFERENCE and EVALUATION are valid component
-    types the platform does not budget. Inventing a budget for them would reject
-    components the platform accepts — the same drift as a loose budget, pointing
-    the other way.
-
-    SCORING and EVALUATOR are refused any port when they are created, so ten IN
-    ports are that refusal alone rather than a budget."""
-    refused = {"SCORING", "EVALUATOR"}
-    unbudgeted = ALL_COMPONENT_TYPES - set(PLATFORM_PORT_RULES)
+    """SCORING, FEATURE, TRAINING, INFERENCE, EVALUATION and the like are valid
+    types the platform does not budget. Inventing a budget would reject
+    components the platform accepts."""
+    unbudgeted = ALL_COMPONENT_TYPES - set(ORCHESTRATION_PORT_RULES)
     assert unbudgeted, "the platform now budgets every type; this test is stale"
     for ctype in sorted(unbudgeted):
-        assert ctype not in _PORT_BUDGETS, ctype
-        expected = (
-            [f"{ctype} components cannot define orchestration ports"] if ctype in refused else []
-        )
-        findings = validate_port_rules(ctype, [{"port_type": "in"}] * 10)
-        assert [c.message for c in findings] == expected, ctype
+        assert validate_port_rules(ctype, [{"port_type": "in"}] * 10) == [], ctype
 
 
 def test_every_budgeted_type_reports_ten_inbound_ports():
     """The permanent non-vacuity guard.
 
     Every budgeted type caps ``in`` at 1 or below, so ten IN ports must be a
-    finding for all of them. This is the unit-level form of the corpus mutation
-    control that found the inert rules: reading the wrong key returns ``[]``,
-    and ``[]`` validates clean, so "no findings" is not evidence a rule ran.
+    finding for all of them: reading the wrong key returns ``[]``, and ``[]``
+    validates clean, so "no findings" is not evidence a rule ran.
     """
-    # The platform checks a START's EXTERNAL_IN port before any other, so ten IN
-    # ports are refused there as no EXTERNAL_IN port.
-    expected = {"START": "EXTERNAL_IN port (found 0)"}
-    for ctype in sorted(_PORT_BUDGETS):
-        findings = validate_port_rules(ctype, [{"port_type": "in"}] * 10)
-        wanted = expected.get(ctype, "IN port (found 10)")
-        assert any(wanted in c.message for c in findings), (
-            ctype,
-            [c.message for c in findings],
-        )
+    for ctype in sorted(ORCHESTRATION_PORT_RULES):
+        messages = [c.message for c in validate_port_rules(ctype, [{"port_type": "in"}] * 10)]
+        assert any("'in' ports; found 10." in m for m in messages), (ctype, messages)

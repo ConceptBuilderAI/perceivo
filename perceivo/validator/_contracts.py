@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._declaration_truth import parse_artifact_type as _parse_artifact_type
+from ._platform.utilities.artifact_types import parse_artifact_type as _parse_artifact_type
 from ._type_names import canonical_type
 
 

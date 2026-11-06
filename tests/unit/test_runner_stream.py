@@ -19,7 +19,7 @@ _AGENT = """
 class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
-        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="x"))
+        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="x"), conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 

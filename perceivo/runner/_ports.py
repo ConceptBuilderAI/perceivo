@@ -8,19 +8,17 @@ itself as the invoke target.
 Unconnected ports
 -----------------
 Invoking a port with nothing wired to it is a *contract*, not an internal error.
-Components in the template library enumerate their declared state ports by
-invoking each one and treating the failure as "this state is not wired", so the
-exception's **type and message text are both load-bearing**. The engine raises::
+Executors enumerate their declared state ports by invoking each one and treating
+the failure as "this state is not wired". The local runner raises
+:class:`perceivo.flow.PortNotConnectedError` (a ``ValueError`` subclass), built
+only by :func:`no_connection_error`; components catch the type::
 
-    ValueError(f"No connection found for port {port_name} on node {node_id}")
+    except perceivo.flow.PortNotConnectedError:
+        break          # this state is not wired; stop enumerating
 
-and the Sequential Executor template enumerates its state ports with::
-
-    except ValueError as e:
-        if "No connection found" in str(e):
-            break          # this state is not wired; stop enumerating
-
-:func:`no_connection_error` is the single place the message is built.
+The message text is unchanged from the engine's bare ``ValueError``
+(``"No connection found for port {port_name} on node {node_id}"``), and
+``perceivo.flow.invoke`` translates that platform error into the type.
 
 Invoking an ambiguous port outside component execution raises ``RuntimeError``:
 that condition is local-runner only and has no platform equivalent.
@@ -32,27 +30,26 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Optional
 
+from ..types.errors import PortNotConnectedError
 from ._component_execution import apply_result_artifacts
 from ._invoke_result import format_invoke_result, resolve_failure_strategy
+from ._review import ReviewParked
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .executor import _OrchestrationExecutor
 
 logger = logging.getLogger("perceivo.runner")
 
-# The engine's exact message prefix; seeded components match on this substring.
+# The engine's exact message prefix, kept so the platform error can be recognised.
 NO_CONNECTION_PREFIX = "No connection found for port"
 
 # Caller node id used when ``invoke_port`` runs outside component execution.
 _UNKNOWN_NODE = "<unknown>"
 
 
-def no_connection_error(port_name: str, node_id: str) -> ValueError:
-    """Build the platform's unconnected-port exception, type and text.
-
-    See the module docstring for why the wording is part of the contract.
-    """
-    return ValueError(f"{NO_CONNECTION_PREFIX} {port_name} on node {node_id}")
+def no_connection_error(port_name: str, node_id: str) -> PortNotConnectedError:
+    """Build the unconnected-port exception (see the module docstring)."""
+    return PortNotConnectedError(port_name, node_id)
 
 
 async def invoke_port(
@@ -250,6 +247,9 @@ def _collect_branch_results(
         if not isinstance(outcome, BaseException):
             results[name] = outcome
             continue
+        if isinstance(outcome, ReviewParked):
+            # A stop REVIEW parks the whole run under every strategy.
+            raise outcome
         # fail_fast and wait_all both raise the first failing branch once every branch
         # has been read; ignore_failures records the error and continues.
         if first_error is None:

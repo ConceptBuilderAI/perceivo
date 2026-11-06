@@ -16,26 +16,24 @@ _COMPONENT_PORT_DEFAULTS = {
         {"name": "input", "port_type": "in", "base_schema": "EndIn"},
         {"name": "external_output", "port_type": "external_out"},
     ],
+    # No type but START declares an out port: an AGENT, TOOL, FSM or ADAPTER hands
+    # on through its Pass-through out, which only the placement carries, and a
+    # POLICY only answers its caller.
     "AGENT": [
         {"name": "input", "port_type": "in", "base_schema": "AgentIn"},
-        {"name": "output", "port_type": "out", "base_schema": "AgentOut"},
     ],
     "TOOL": [
         {"name": "input", "port_type": "in", "base_schema": "ToolIn"},
-        {"name": "output", "port_type": "out", "base_schema": "ToolOut"},
     ],
     "FSM": [
         {"name": "input", "port_type": "in", "base_schema": "FSMIn"},
-        {"name": "output", "port_type": "out", "base_schema": "FSMOut"},
         {"name": "policy", "port_type": "policy"},
     ],
     "POLICY": [
         {"name": "input", "port_type": "in", "base_schema": "PolicyIn"},
-        {"name": "output", "port_type": "out", "base_schema": "PolicyOut"},
     ],
     "ADAPTER": [
         {"name": "input", "port_type": "in"},
-        {"name": "output", "port_type": "out"},
     ],
     # A nested orchestration has an in-port only; its mainflow successor is
     # ``mainflow_target_node_ref`` in its config.
@@ -86,5 +84,7 @@ class Edge:
 
     source_port_id: str
     target_port_id: str
-    kind: str = "MAINFLOW"  # MAINFLOW or INVOKE
+    # MAINFLOW, INVOKE, DATA, ... There is no default: an edge read without a kind keeps
+    # None so the validator reports it by name (ORCH-EDGE-KIND) instead of guessing.
+    kind: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)

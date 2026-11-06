@@ -154,16 +154,26 @@ async def _run_training(instance: Any, request_data: dict[str, Any]) -> dict[str
     return {"iterations": iterations, "metrics": dict(evaluation.metrics)}
 
 
-async def _run_inference(instance: Any, request_data: dict[str, Any]) -> dict[str, Any]:
+async def _run_inference(
+    instance: Any,
+    request_data: dict[str, Any],
+    *,
+    input_model_path_allowed: bool = False,
+    configured_model_path: Any = None,
+) -> dict[str, Any]:
     from ..types import InferenceInput
     from ._model_bundle import (
         MODEL_PATH_KEY,
         ModelBundleError,
+        input_path_refused_message,
         load_model_bundle,
         missing_bundle_message,
     )
 
     model_path = request_data.get(MODEL_PATH_KEY)
+    if model_path and not input_model_path_allowed:
+        raise ModelBundleError(input_path_refused_message(type(instance).__name__))
+    model_path = model_path or configured_model_path
     if model_path:
         load_model_bundle(instance, str(model_path))
     inp = InferenceInput(
@@ -247,8 +257,26 @@ _DRIVES = {
 
 
 async def execute_component_kind(
-    instance: Any, component_type: str, request_data: dict[str, Any]
+    instance: Any,
+    component_type: str,
+    request_data: dict[str, Any],
+    *,
+    input_model_path_allowed: bool = False,
+    configured_model_path: Any = None,
 ) -> ExecutionResult:
-    """Drive one intelligence or capability component through its loop once."""
-    response = await _DRIVES[component_type](instance, request_data)
+    """Drive one intelligence or capability component through its loop once.
+
+    An inference component's bundle path comes from its input only when
+    *input_model_path_allowed*, which a direct single-component run sets; otherwise
+    only from *configured_model_path*, the author's node config.
+    """
+    if component_type == "INFERENCE":
+        response = await _run_inference(
+            instance,
+            request_data,
+            input_model_path_allowed=input_model_path_allowed,
+            configured_model_path=configured_model_path,
+        )
+    else:
+        response = await _DRIVES[component_type](instance, request_data)
     return ExecutionResult(success=True, response_data=response)

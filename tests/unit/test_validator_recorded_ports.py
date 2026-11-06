@@ -1,8 +1,9 @@
 """An imported component's port rules are judged on the rows it will be created with.
 
-The platform validates a component's ports rows, not its manifest. A seed whose
-manifest declares an ``out`` port its rows lack is created clean there, so it
-must validate clean here while the manifest is the one the import wrote; once
+The platform validates a component's ports rows, not its manifest's sections. A
+seed whose manifest declares an ``out`` port its rows lack is refused there for
+the mismatch (``VAL-MANIFEST-PORTS``), not for the ``out`` port's budget, so it is
+refused the same way here while the manifest is the one the import wrote; once
 the manifest is edited, the manifest owns the ports again.
 """
 
@@ -27,7 +28,7 @@ from perceivo.primitives import ToolInput, ToolOutput
 
 @perceivo.tool
 async def shield(input: ToolInput) -> ToolOutput:
-    return ToolOutput(response_data={})
+    return ToolOutput(response_data={"result": ""})
 """
 
 MANIFEST = """name: Shield
@@ -35,9 +36,18 @@ extension_type: tool
 input_ports:
 - port_name: input
   port_type: in
+  artifact_type_input: none
+  artifact_type_output: none
+  response_data:
+    result:
+      type: string
 output_ports:
 - port_name: output
   port_type: out
+  artifact_type_output: none
+  response_data:
+    result:
+      type: string
 """
 
 # Valid on its own ports, so a refusal can only come from the record.
@@ -46,9 +56,20 @@ extension_type: tool
 input_ports:
 - port_name: input
   port_type: in
+  artifact_type_input: none
+  artifact_type_output: none
+  response_data:
+    result:
+      type: string
 """
 
 ROW = {"key": "input", "port_type": "in", "direction": "IN"}
+
+#: The platform's port-budget refusal for the manifest's ``output`` port.
+OUT_REFUSED = "TOOL requires 0 'out' ports; found 1."
+
+#: The platform's refusal of rows that lack a port the manifest declares.
+MISMATCH = "VAL-MANIFEST-PORTS-001"
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -76,7 +97,10 @@ def _port_errors(report) -> list[str]:
 
 def test_an_imported_tool_is_judged_on_its_recorded_rows(tmp_path: Path) -> None:
     report = validate_component(_imported(tmp_path))
-    assert report.valid, _port_errors(report)
+    # Judged on the one recorded row: the manifest's ``output`` port is a
+    # mismatch, never a budget violation of a row that does not exist.
+    assert _error_ids(report) == [MISMATCH]
+    assert OUT_REFUSED not in _port_errors(report)
 
 
 def test_an_edited_manifest_owns_the_ports_again(tmp_path: Path) -> None:
@@ -85,7 +109,7 @@ def test_an_edited_manifest_owns_the_ports_again(tmp_path: Path) -> None:
     manifest.write_bytes(manifest.read_bytes() + b"description: edited\n")
     report = validate_component(script)
     assert not report.valid
-    assert any("OUT ports" in message for message in _port_errors(report))
+    assert OUT_REFUSED in _port_errors(report)
 
 
 def test_a_record_of_another_format_is_refused(tmp_path: Path) -> None:
@@ -145,7 +169,9 @@ def _cli_validate(script: Path, *, pass_manifest: bool = True) -> subprocess.Com
 
 def test_the_cli_reads_the_recorded_rows_too(tmp_path: Path) -> None:
     completed = _cli_validate(_imported(tmp_path))
-    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert MISMATCH in completed.stdout
+    assert OUT_REFUSED not in completed.stdout
 
 
 def test_the_cli_reads_a_crlf_manifest_as_the_exporter_does(tmp_path: Path) -> None:
@@ -154,7 +180,7 @@ def test_the_cli_reads_a_crlf_manifest_as_the_exporter_does(tmp_path: Path) -> N
     manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
     completed = _cli_validate(script)
     assert completed.returncode == 1, completed.stdout + completed.stderr
-    assert "OUT ports" in completed.stdout
+    assert OUT_REFUSED in completed.stdout
 
 
 def test_a_crlf_manifest_is_judged_as_the_exporter_reads_it(tmp_path: Path) -> None:
@@ -165,7 +191,7 @@ def test_a_crlf_manifest_is_judged_as_the_exporter_reads_it(tmp_path: Path) -> N
     manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
     report = validate_component(script)
     assert not report.valid
-    assert any("OUT ports" in message for message in _port_errors(report))
+    assert OUT_REFUSED in _port_errors(report)
 
 
 def test_a_record_with_no_port_rows_stands(tmp_path: Path) -> None:
@@ -173,12 +199,15 @@ def test_a_record_with_no_port_rows_stands(tmp_path: Path) -> None:
     record = json.loads(script.with_name("shield.component.json").read_text(encoding="utf-8"))
     assert record["component"]["ports"] == []
     report = validate_component(script)
-    # Judged on no rows at all, not on the manifest's input and output ports.
-    assert not any("OUT ports" in message for message in _port_errors(report))
-    assert any("IN port" in message for message in _port_errors(report))
+    # Judged on no rows at all, not on the manifest's input and output ports: the
+    # platform's validator warns that it got no ports, and the count refuses it as the
+    # platform's create step does.
+    assert OUT_REFUSED not in _port_errors(report)
+    assert not report.valid
+    assert "VAL-PORTS-001" in [c.id for c in report.checks if c.severity == "warning"]
 
 
-def _with_rows(script: Path, rows: object) -> None:
+def _with_rows(script: Path, rows: Any) -> None:
     record_path = script.with_name("shield.component.json")
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record["component"]["ports"] = rows
@@ -269,7 +298,7 @@ def test_a_record_without_a_ports_key_leaves_the_manifest_ports(tmp_path: Path) 
     record_path.write_text(json.dumps(record), encoding="utf-8")
     report = validate_component(script)
     assert "VAL-RECORD-001" not in _error_ids(report)
-    assert any("OUT ports" in message for message in _port_errors(report))
+    assert OUT_REFUSED in _port_errors(report)
 
 
 def _with_bad_record(script: Path, shape: str) -> None:

@@ -6,58 +6,50 @@ resolves invoke_port calls as in-process async function calls.
 
 from __future__ import annotations
 
-import asyncio
 import functools
 import logging
 from contextvars import ContextVar
-from pathlib import Path as _Path
 from time import perf_counter as _perf_counter
-from typing import Any, Optional, cast
+from typing import Any, Optional
 
 # Aliased private so they do not become public members of this module.
 from .._internal.packages import missing_packages as _missing_packages
 from .._internal.packages import missing_packages_warning as _missing_packages_warning
 from ..config import load
 from ..local.context import LocalExtensionManager
+from ..local.mocks.llm import llm_call_context as _llm_call_context
 from ..log._logger import flush_pending_writes as _flush_log_writes
 from ..types.artifact import Artifact
+from ..types.errors import ConfigurationError
 from ._component_execution import apply_result_artifacts
 from ._component_execution import execute_component as _execute_component
-from ._component_run import run_component_body as _run_component
+from ._component_execution import run_setup_hook as _run_setup_hook
+from ._component_run import run_component as run_component
 from ._configuration import (
     configure_ext_from_shell as _configure_ext_from_shell,
 )
 from ._configuration import reset_ext_node_context as _reset_ext_node_context
 from ._emit import emit as _emit
+from ._model_bundle import MODEL_PATH_KEY
 from ._nested import UnreadableChildError as _UnreadableChildError
 from ._nested import execute_nested as _execute_nested
 from ._ports import invoke_port_parallel as _invoke_port_parallel
 from ._ports import invoke_single_port as _invoke_single_port
 from ._recording import orchestration_name as _orchestration_name
-from ._recording import recorded_run as _recorded_run
 from ._recording import run_config_path as _run_config_path
+from ._review import ReviewOptions
+from ._review import ReviewParked as _ReviewParked
+from ._review_run import artifact_to_record as _artifact_to_record
+from ._review_run import resume_run as resume_run
+from ._review_run import reviewed_run as _reviewed_run
+from ._review_run import run_review_node as _run_review_node
 from ._start_input import start_input_error as _start_input_error
 from .compiler import compile_project
 from .events import ExecutionEvent as _ExecutionEvent
 from .loader import load_component_class
-from .types import CompileResult, ExecutionResult, NodeTrace
+from .types import CompileResult, ExecutionResult, NodeTrace, has_response_error
 
 logger = logging.getLogger("perceivo.runner")
-
-
-async def _run_setup_hook(instance: Any, name: str) -> None:
-    """Call the instance's async ``setup`` if it has one; a failure only warns.
-
-    A child it reaches that cannot be read is refused as anywhere else in the run.
-    """
-    setup_hook = getattr(instance, "setup", None)
-    if asyncio.iscoroutinefunction(setup_hook):
-        try:
-            await setup_hook()
-        except _UnreadableChildError:
-            raise
-        except Exception as exc:
-            logger.warning("Setup failed for %s: %s", name, exc)
 
 
 async def run_orchestration(
@@ -66,6 +58,7 @@ async def run_orchestration(
     input_data: Optional[dict[str, Any]] = None,
     input_artifact: Optional[Artifact] = None,
     config_path: Optional[str] = None,
+    review_options: Optional[ReviewOptions] = None,
 ) -> ExecutionResult:
     """Run a complete orchestration from a project directory.
 
@@ -93,17 +86,24 @@ async def run_orchestration(
     declares no fields, it is the manifest's ``request_data_schema``. A port value
     that is neither falsy nor iterable, such as a non-zero number, true or a date,
     declares nothing, and the input is not checked.
+
+    ``review_options`` (:class:`ReviewOptions`) sets how REVIEW nodes are answered. A stop
+    REVIEW with no answer ends the run with ``status == "pending_review"`` and a checkpoint.
     """
     config_file = _run_config_path(project_dir, config_path)
-    with _recorded_run(
+    with _reviewed_run(
         project_dir,
         name=_orchestration_name(project_dir),
         kind="orchestration",
+        target=project_dir,
         input_data=input_data,
-        config_path=config_file,
-    ) as run:
+        config_path=config_path,
+        config_file=config_file,
+        review_options=review_options,
+        input_artifact=_artifact_to_record(input_artifact),
+    ) as finish:
         result = await _run_orchestration(project_dir, input_data, input_artifact, config_file)
-        run.finish(result)
+        finish(result)
     return result
 
 
@@ -118,7 +118,7 @@ async def _run_orchestration(
 
     try:
         plan = compile_project(project_dir)
-    except (FileNotFoundError, RuntimeError) as exc:
+    except (FileNotFoundError, RuntimeError, ConfigurationError) as exc:
         return ExecutionResult(success=False, error=str(exc))
 
     input_error = _start_input_error(plan.shells_by_id[plan.start_node_id], input_data or {})
@@ -140,6 +140,8 @@ async def _run_orchestration(
     except _UnreadableChildError:
         # Refused in validation's words, not a crash to log.
         raise
+    except _ReviewParked as parked:
+        result = parked.result()
     except Exception as exc:
         logger.exception("Orchestration execution failed")
         result = ExecutionResult(success=False, error=str(exc))
@@ -149,50 +151,6 @@ async def _run_orchestration(
     result.trace = list(executor._trace)
     result.mock_calls = ext._mocks.trace.to_list()
     result.missing_packages = missing
-    return result
-
-
-async def run_component(
-    script_path: str,
-    *,
-    component_type: str = "AGENT",
-    input_data: Optional[dict[str, Any]] = None,
-    input_artifact: Optional[Artifact] = None,
-    manifest_path: Optional[str] = None,
-    config_path: Optional[str] = None,
-) -> ExecutionResult:
-    """Run a single component script.
-
-    Loads the component, creates a local execution context, and calls
-    the component's entry method (run/start/end).
-
-    Args:
-        script_path: Path to the component .py file.
-        component_type: Component type (default: AGENT).
-        input_data: Optional input data dict.
-        input_artifact: Optional input artifact.
-        manifest_path: Optional path to the component's YAML manifest.
-        config_path: Path to perceivo.yaml (defaults to auto-detect).
-
-    Returns:
-        An :class:`ExecutionResult` with the component's output.
-
-    Every call writes exactly one run record (``kind="component"``) under the
-    ``<home>/runs/`` of the script's project.
-    """
-    script_dir = str(_Path(script_path).resolve().parent)
-    config_file = _run_config_path(script_dir, config_path)
-    with _recorded_run(
-        script_dir,
-        name=_Path(script_path).stem,
-        kind="component",
-        input_data=input_data,
-        config_path=config_file,
-    ) as run:
-        result = await _run_component(
-            script_path, component_type, input_data, input_artifact, manifest_path, config_file
-        )
-        run.finish(result)
     return result
 
 
@@ -257,7 +215,7 @@ class _OrchestrationExecutor:
 
         # The engine starts a run with no artifact when none is given.
         artifact = input_artifact
-        request_data = dict(input_data)
+        request_data: Optional[dict[str, Any]] = dict(input_data)
 
         # The run's artifacts start as its input artifact, as "main", or empty.
         artifacts = self._artifacts = {"main": artifact} if artifact else {}
@@ -274,8 +232,7 @@ class _OrchestrationExecutor:
             # A node that returns no artifact clears the one carried on.
             if "artifact" in start_result:
                 artifact = start_result["artifact"]
-            # START may return no response_data; the node after it then gets None.
-            request_data = cast("dict[str, Any]", start_result.get("response_data"))
+            request_data = start_result.get("response_data")
 
         self._start_artifact = artifact
         artifact, request_data = await self._walk_mainflow(artifact, request_data, artifacts)
@@ -320,7 +277,8 @@ class _OrchestrationExecutor:
         load, otherwise ``None``.
         """
         for node_id, shell in self._plan.shells_by_id.items():
-            if shell.script_path:
+            # The platform never executes a REVIEW script.
+            if shell.script_path and shell.component_type != "REVIEW":
                 try:
                     instance = load_component_class(shell.script_path)
                     self._component_instances[node_id] = instance
@@ -334,9 +292,9 @@ class _OrchestrationExecutor:
     async def _walk_mainflow(
         self,
         artifact: Optional[Artifact],
-        request_data: dict[str, Any],
+        request_data: Optional[dict[str, Any]],
         artifacts: dict[str, Any],
-    ) -> tuple[Optional[Artifact], dict[str, Any]]:
+    ) -> tuple[Optional[Artifact], Optional[dict[str, Any]]]:
         """Walk the mainflow chain root → ... → END, executing each node.
 
         ``artifacts`` is replaced in place by each node's result; the evolving ``artifact`` and
@@ -369,7 +327,7 @@ class _OrchestrationExecutor:
         self,
         node_id: str,
         artifact: Optional[Artifact],
-        request_data: dict[str, Any],
+        request_data: Optional[dict[str, Any]],
         artifacts: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """Execute a single node, emitting its ``node_enter``/``node_exit`` as it runs.
@@ -398,7 +356,7 @@ class _OrchestrationExecutor:
         self,
         node_id: str,
         artifact: Optional[Artifact],
-        request_data: dict[str, Any],
+        request_data: Optional[dict[str, Any]],
         artifacts: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """Execute a single node and return its output.
@@ -413,6 +371,10 @@ class _OrchestrationExecutor:
         if shell.component_type == "ORCHESTRATION":
             return await _execute_nested(self, shell, artifact, request_data)
 
+        if shell.component_type == "REVIEW":
+            run_artifacts = dict(self._artifacts if artifacts is None else artifacts)
+            return _run_review_node(self._trace, shell, artifact, request_data, run_artifacts)
+
         if instance is None:
             logger.warning("No component loaded for node %s (%s)", shell.name, shell.component_type)
             self._trace.append(
@@ -423,12 +385,7 @@ class _OrchestrationExecutor:
                     input_keys=sorted(request_data.keys()),
                 )
             )
-            skipped = {"artifact": artifact, "response_data": request_data}
-            if shell.component_type == "REVIEW":
-                # A REVIEW node has no script on the platform and passes the run's
-                # artifacts on.
-                skipped["artifacts"] = dict(self._artifacts if artifacts is None else artifacts)
-            return skipped
+            return {"artifact": artifact, "response_data": request_data}
 
         logger.info("Executing: %s (%s)", shell.name, shell.component_type)
 
@@ -442,13 +399,16 @@ class _OrchestrationExecutor:
         try:
             await _run_setup_hook(instance, shell.name)
 
-            result = await _execute_component(
-                instance,
-                shell.component_type,
-                artifact,
-                request_data,
-                self._artifacts if artifacts is None else artifacts,
-            )
+            # The LLM mock matches completions rules by this node's request_data task.
+            with _llm_call_context(shell.name, request_data):
+                result = await _execute_component(
+                    instance,
+                    shell.component_type,
+                    artifact,
+                    request_data,
+                    self._artifacts if artifacts is None else artifacts,
+                    configured_model_path=(shell.config or {}).get(MODEL_PATH_KEY),
+                )
         finally:
             self._active_node_id.reset(token)
             self._fsm_forward_data.pop(node_id, None)
@@ -464,6 +424,7 @@ class _OrchestrationExecutor:
                 status="ok" if not node_failed else "failed",
                 input_keys=sorted(request_data.keys()),
                 output_keys=sorted((result.response_data or {}).keys()),
+                response_error=has_response_error(result.response_data),
                 mocks=node_mocks,
                 error=(
                     None if not node_failed else (result.error or result.terminal_failure_reason)

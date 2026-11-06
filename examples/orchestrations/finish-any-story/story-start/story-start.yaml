@@ -1,22 +1,18 @@
 extension_type: START
 name: Story Start
-description: Turns the opening lines you type into the story artifact.
+description: Reads the opening lines from a text file and turns them into the story artifact.
 tags:
   - beginner
   - start
 external_in_port:
   port_name: external_in
   port_type: external_in
-  artifact_type_input: json
-  artifact_type_output: text
-  request_data:
-    opening:
-      type: string
-      description: The first lines of a story.
+  artifact_type_input: file
+  artifact_type_output: none
 output_ports:
   - port_name: output
     port_type: out
-    artifact_type_input: json
+    artifact_type_input: none
     # The artifact is the work itself: the story, as text.
     artifact_type_output: text
     # Response data is small, structured facts about the work.
@@ -25,5 +21,5 @@ output_ports:
         type: integer
         description: How many words the opening has.
 input_parameters: []
-input_prompt: Type the first lines of a story.
+input_prompt: Upload lighthouse.txt (or any .txt), a text file with the first lines of a story.
 required_secrets: []

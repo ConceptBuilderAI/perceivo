@@ -137,7 +137,7 @@ def test_an_unreadable_record_refuses_the_export(tmp_path: Path) -> None:
 def test_a_node_script_export_cannot_read_is_refused_in_both_modes(
     tmp_path: Path, make: Callable[[Path], str], validate_scripts: bool
 ) -> None:
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path)
     reason = make(project / "agent.py")
     report = validate_orchestration(str(project), validate_scripts=validate_scripts)
     assert _messages(report, "agent.py/VAL-SCRIPT-001") == [f"The script cannot be read: {reason}"]
@@ -155,7 +155,7 @@ def test_a_node_script_export_cannot_read_is_refused_in_both_modes(
 def test_an_orchestration_yaml_export_cannot_read_fails_the_load_with_why(
     tmp_path: Path, make: Callable[[Path], str], validate_scripts: bool
 ) -> None:
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path)
     reason = make(project / "orchestration.yaml")
     report = validate_orchestration(str(project), validate_scripts=validate_scripts)
     assert _error_ids(report) == ["ORCH-LOAD-001"]
@@ -180,8 +180,8 @@ def test_a_bom_prefixed_project_file_is_judged_as_before(
 ) -> None:
     (tmp_path / "control").mkdir()
     (tmp_path / "changed").mkdir()
-    control = _project(tmp_path / "control", out_hop=True)
-    project = _project(tmp_path / "changed", out_hop=True)
+    control = _project(tmp_path / "control")
+    project = _project(tmp_path / "changed")
     _prefix(project / name, BOM)
 
     def ids(path: Path) -> list[str]:

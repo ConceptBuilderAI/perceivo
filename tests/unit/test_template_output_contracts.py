@@ -30,15 +30,14 @@ import pytest
 import perceivo
 from perceivo.component._manager._templates import _TYPE_SKELETONS
 
-TEMPLATES = sorted(_TYPE_SKELETONS)
+# A REVIEW has no script, so it has no entry to check.
+TEMPLATES = sorted(t for t, s in _TYPE_SKELETONS.items() if s["script"] is not None)
 
 
 def _script(template: str) -> ast.Module:
-    source = (
-        _TYPE_SKELETONS[template]["script"]
-        .replace("{{symbol}}", "my_component")
-        .replace("{{name}}", "my-component")
-    )
+    script = _TYPE_SKELETONS[template]["script"]
+    assert script is not None
+    source = script.replace("{{symbol}}", "my_component").replace("{{name}}", "my-component")
     return ast.parse(source)
 
 

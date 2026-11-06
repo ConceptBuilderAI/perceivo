@@ -50,10 +50,19 @@ def _child(
     end_in: dict | None = None,
     agent_returns: dict | None = None,
 ) -> Path:
-    """START -> AGENT -> END, with the START OUT / END IN ports given."""
+    """START -> AGENT -> END, with the START OUT / END IN ports given.
+
+    The AGENT is Pass-through: it hands on to END through its config hop, and
+    what it returns down the chain is declared on its input port.
+    """
     nodes = [
         {"id": "s", "name": "s", "component_type": "START", "config": start_config or {}},
-        {"id": "a", "name": "a", "component_type": "AGENT"},
+        {
+            "id": "a",
+            "name": "a",
+            "component_type": "AGENT",
+            "config": {"mainflow_target_node_ref": "e"},
+        },
         {"id": "e", "name": "e", "component_type": "END", "config": end_config or {}},
     ]
     ports = [
@@ -65,13 +74,12 @@ def _child(
             "direction": "out",
             **(start_out or {}),
         },
-        {"id": "a_in", "node_id": "a", "name": "input", "port_type": "in", "direction": "in"},
         {
-            "id": "a_out",
+            "id": "a_in",
             "node_id": "a",
-            "name": "output",
-            "port_type": "out",
-            "direction": "out",
+            "name": "input",
+            "port_type": "in",
+            "direction": "in",
             "response_data_schema": agent_returns or {},
         },
         {
@@ -85,7 +93,6 @@ def _child(
     ]
     edges = [
         {"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"},
-        {"source_port_id": "a_out", "target_port_id": "e_in", "kind": "MAINFLOW"},
     ]
     return _write(path, {"nodes": nodes, "ports": ports, "edges": edges})
 
@@ -101,7 +108,15 @@ def _story_parent(root: Path, end_in: dict) -> Path:
     ports = [
         {"id": "s_out", "node_id": "s", "name": "output", "port_type": "out", "direction": "out"},
         {"id": "n_in", "node_id": "n", "name": "input", "port_type": "in", "direction": "in"},
-        {"id": "n_out", "node_id": "n", "name": "output", "port_type": "out", "direction": "out"},
+        # A Pass-through out is the placement's, never declared: the builder marks it virtual.
+        {
+            "id": "n_out",
+            "node_id": "n",
+            "name": "output",
+            "port_type": "out",
+            "direction": "out",
+            "virtual": True,
+        },
         {
             "id": "e_in",
             "node_id": "e",
@@ -130,7 +145,14 @@ def _classifier_parent(root: Path, decls: list[dict], sends: dict) -> Path:
     ports = [
         {"id": "s_out", "node_id": "s", "name": "output", "port_type": "out", "direction": "out"},
         {"id": "r_in", "node_id": "r", "name": "input", "port_type": "in", "direction": "in"},
-        {"id": "r_out", "node_id": "r", "name": "output", "port_type": "out", "direction": "out"},
+        {
+            "id": "r_out",
+            "node_id": "r",
+            "name": "output",
+            "port_type": "out",
+            "direction": "out",
+            "virtual": True,
+        },
         {
             "id": "r_state",
             "node_id": "r",

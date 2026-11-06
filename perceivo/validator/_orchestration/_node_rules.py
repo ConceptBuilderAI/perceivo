@@ -3,7 +3,7 @@
 * REVIEW survey questions.
 * ``VAL-SECRET-001``: every declared, non-optional secret must be bound.
 * ``VAL-PARAM-001``: every required, visible input parameter must have a value.
-* Phantom mainflow continuation.
+* ``ORCH-PHANTOM-001``: a Pass-through hop must name a node.
 
 **Each rule is a no-op when its config key is absent**, as on the platform. A
 project that declares no secrets, no input parameters and no ``survey_spec`` is
@@ -17,17 +17,13 @@ them would reject projects the platform accepts.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from .._report import ValidationCheck
 from ._ports import _positional_node_id
 
-#: Component types whose in-port is bidirectional on the mainflow and therefore
-#: produce a phantom out-port when converted.
-PHANTOM_CAPABLE = ("AGENT", "FSM", "ADAPTER", "ORCHESTRATION")
-
-#: Config keys carrying a phantom mainflow continuation; an export writes the
-#: portable ``_node_ref`` in place of ``_node_id``.
+#: Config keys carrying a Pass-through hop; an export writes the portable
+#: ``_node_ref`` in place of ``_node_id``.
 MAINFLOW_TARGET_KEYS = ("mainflow_target_node_id", "mainflow_target_node_ref")
 
 
@@ -61,9 +57,18 @@ def _node_type_of(node: dict[str, Any], key: str, node_type: Callable[[str], str
 
 
 def _validate_review_survey_spec(
-    nodes: list[dict[str, Any]], node_type: Callable[[str], str]
+    nodes: list[dict[str, Any]],
+    node_type: Callable[[str], str],
+    manifest_of: Optional[Callable[[Any], Any]] = None,
 ) -> list[ValidationCheck]:
-    """Every REVIEW node needs at least one well-formed survey question."""
+    """Every REVIEW node needs at least one well-formed survey question.
+
+    The survey is the node's ``config.survey_spec`` override, else the
+    component manifest's; a dynamic survey arrives at run
+    time and is not required here.
+    """
+    from ._review_nodes import effective_survey
+
     checks: list[ValidationCheck] = []
     for index, node in enumerate(nodes):
         node_id = _node_key(node, index)
@@ -71,7 +76,10 @@ def _validate_review_survey_spec(
             continue
 
         config = node.get("config") or {}
-        survey_spec = config.get("survey_spec")
+        manifest = manifest_of(node.get("id")) if manifest_of else None
+        survey_spec, survey_mode = effective_survey(node, manifest)
+        if survey_mode == "dynamic" and not config.get("survey_spec"):
+            continue
         if not survey_spec or not isinstance(survey_spec, list):
             name = (
                 config.get("label") or config.get("name") or node.get("name") or f"node {node_id}"
@@ -82,7 +90,12 @@ def _validate_review_survey_spec(
                     "graph",
                     _REVIEW_SURVEY_SPEC,
                     f"REVIEW node '{name}' has no survey questions configured. "
-                    f"At least one question is required in survey_spec.",
+                    f"At least one question is required "
+                    + (
+                        "on the node or in its component's manifest survey_spec."
+                        if manifest_of is not None
+                        else "in survey_spec."
+                    ),
                 )
             )
             continue
@@ -242,8 +255,8 @@ def _node_key(node: dict[str, Any], index: int) -> str:
     return str(node_id) if node_id is not None else str(index)
 
 
-def _phantom_target_ref(config: dict[str, Any]) -> Any:
-    """Return the phantom continuation target declared on this config, or ``None``.
+def _pass_through_target_ref(config: dict[str, Any]) -> Any:
+    """Return the Pass-through hop target declared on this config, or ``None``.
 
     The first spelling whose value is neither ``None`` nor the empty string wins.
     ``""`` is absent: an export that blanks ``mainflow_target_node_id`` while
@@ -257,7 +270,7 @@ def _phantom_target_ref(config: dict[str, Any]) -> Any:
     return None
 
 
-def _resolve_phantom_target(target: Any, key_by_index: dict[int, str]) -> str | None:
+def _resolve_pass_through_target(target: Any, key_by_index: dict[int, str]) -> str | None:
     """Return the node key *target* names, or ``None`` when it names no node.
 
     Three forms resolve:
@@ -281,46 +294,27 @@ def _resolve_phantom_target(target: Any, key_by_index: dict[int, str]) -> str | 
     return _positional_node_id(ref, key_by_index)
 
 
-def _validate_phantom_mainflow_targets(
-    nodes: list[dict[str, Any]], node_type: Callable[[str], str]
-) -> list[ValidationCheck]:
+def _validate_pass_through_targets(nodes: list[dict[str, Any]]) -> list[ValidationCheck]:
     """Check that each ``config.mainflow_target_node_*`` hop resolves.
 
-    The hop's source must also be a type that has a phantom out-port to carry the
-    continuation.
+    Which types may hand on along the chain is the port-mode rules'
+    (``_mode_rules``).
     """
     checks: list[ValidationCheck] = []
     key_by_index = {i: _node_key(n, i) for i, n in enumerate(nodes)}
     for index, node in enumerate(nodes):
         config = node.get("config") or {}
-        target = _phantom_target_ref(config)
+        target = _pass_through_target_ref(config)
         if target is None:
             continue
-
-        source_id = key_by_index[index]
-        if _resolve_phantom_target(target, key_by_index) is None:
+        if _resolve_pass_through_target(target, key_by_index) is None:
             checks.append(
                 _err(
                     "ORCH-PHANTOM-001",
                     "graph",
-                    "Unresolvable mainflow continuation",
-                    f"Phantom mainflow continuation on node '{source_id}' targets "
+                    "Unresolvable Pass-through hop",
+                    f"The Pass-through hop on node '{key_by_index[index]}' targets "
                     f"'{target}', which is not a node in this orchestration.",
-                )
-            )
-            continue
-
-        source_type = _node_type_of(node, source_id, node_type)
-        if source_type not in PHANTOM_CAPABLE:
-            checks.append(
-                _err(
-                    "ORCH-PHANTOM-002",
-                    "graph",
-                    "Invalid mainflow continuation source",
-                    f"Node '{source_id}' declares a mainflow continuation but its type "
-                    f"'{source_type or 'UNKNOWN'}' has no phantom out-port. Only "
-                    f"{', '.join(PHANTOM_CAPABLE)} components continue the mainflow "
-                    f"through a converted in-port.",
                 )
             )
     return checks

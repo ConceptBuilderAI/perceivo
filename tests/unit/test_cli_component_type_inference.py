@@ -7,6 +7,7 @@ or two, is refused with a message that says how to supply one.
 
 from __future__ import annotations
 
+import json
 import textwrap
 from pathlib import Path
 
@@ -192,11 +193,16 @@ def test_validate_component_reads_the_type_from_a_category_only_manifest(tmp_pat
 
     # The script declares no type, so only the manifest's category can make it START.
     script = _write(tmp_path, "go.py", NO_COMPONENT)
-    (tmp_path / "go.yaml").write_text("name: go\ncategory: START\n", encoding="utf-8")
+    (tmp_path / "go.yaml").write_text(
+        "name: go\ncategory: START\ninput_ports:\n  - port_name: input\n    port_type: in\n",
+        encoding="utf-8",
+    )
     report = validate_component(script)
     assert not [c.id for c in report.errors if c.id.startswith("VAL-TYPE")]
-    # START's own port rule ran, so the type was read as START.
-    assert any(c.message.startswith("START must have") for c in report.errors)
+    # START's own port budget ran, so the type was read as START.
+    assert any(c.message.startswith("START requires") for c in report.checks), [
+        c.message for c in report.checks
+    ]
 
 
 @pytest.mark.parametrize(("given", "mismatch"), [("TRAINING", True), ("INFERENCE", False)])
@@ -217,8 +223,14 @@ def test_validate_component_infers_the_type_from_the_script_without_a_manifest(t
 
     script = _write(tmp_path, "go.py", START_CLASS)
     report = validate_component(script)
+    # Read as a START, nothing in the script is wrong. With no manifest there are
+    # no ports: VAL-PORTS-001 is a warning, and it is not a declaration-truth one,
+    # so the profile the platform saves with does not refuse on it.
     assert not [c.id for c in report.errors if c.id.startswith("VAL-TYPE")]
-    assert report.valid, [c.message for c in report.errors]
+    assert [c.id for c in report.errors] == [], [c.message for c in report.errors]
+    assert [c.id for c in report.warnings] == ["VAL-PORTS-001"]
+    assert not [c.id for c in report.warnings if c.blocking]
+    assert report.valid
 
 
 def test_an_unreadable_script_is_reported_as_uninferrable(tmp_path):
@@ -247,10 +259,15 @@ def test_cli_refuses_a_script_it_cannot_type(tmp_path, command):
 
 def test_run_component_runs_an_inferred_review(tmp_path):
     script = _write(tmp_path, "approve.py", REVIEW_DECORATED)
+    _write(tmp_path, "approve.yaml", "name: approve\nsurvey_mode: static\nreview_mode: stop\n")
     result = CliRunner().invoke(perceivo_cli, ["run", COMPONENT, script, "--json"])
     assert result.exit_code == 0, result.output
-    # The local runner's auto-approval only rides over a REVIEW run.
-    assert '"approved": true' in result.output
+    # The inferred REVIEW goes through the review lifecycle: the
+    # auto responder answers it, and its script is not executed (Ruling 10).
+    payload = json.loads(result.stdout[result.stdout.index("{") :])
+    assert payload["run_status"] == "completed"
+    assert [r["responder"] for r in payload["reviews"]] == ["auto"]
+    assert "approved" not in payload["response_data"]
 
 
 START_CLASS = """
@@ -269,9 +286,13 @@ ENTRY_CLASS = "Go"
 def test_validate_component_checks_an_inferred_start_against_start(tmp_path):
     script = _write(tmp_path, "go.py", START_CLASS)
     result = CliRunner().invoke(perceivo_cli, [VALIDATE, COMPONENT, script])
-    # Checked as an AGENT, this script fails VAL-METHOD-001 (no run()).
-    assert result.exit_code == 0, result.output
+    # Checked as an AGENT, this script fails VAL-METHOD-001 (no run()). Checked
+    # as a START it has no error; having no ports is only a warning.
+    assert "0 errors" in result.output, result.output
     assert "VAL-METHOD-001" not in result.output
+    assert "[E]" not in result.output, result.output
+    assert "[W] VAL-PORTS-001" in result.output, result.output
+    assert result.exit_code == 0, result.output
 
 
 def test_validate_component_as_agent_is_the_control(tmp_path):

@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import io
 import json
+import ntpath
 import pickle
+import re
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,9 @@ MANIFEST_NAME = "_manifest.json"
 
 #: The request-data key naming the local bundle directory (or a file inside it).
 MODEL_PATH_KEY = "model_path"
+
+# Two or more letters before "://", so a Windows drive such as C:/ does not match.
+_URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]+://")
 
 
 class ModelBundleError(ConfigurationError, RuntimeError):
@@ -69,9 +74,35 @@ def missing_bundle_message(
         f'input (for example {{"{MODEL_PATH_KEY}": "./model", "features": {{...}}}}). The '
         f"directory must hold {MANIFEST_NAME} listing each artifact's filename and "
         "artifact_type, with exactly one marked entry_point -- the layout a training run "
-        f"writes. If `self.{attribute}` is not meant to come from the bundle, check its "
+        f"writes. A graph node takes it from {MODEL_PATH_KEY!r} in the node's config instead. "
+        f"If `self.{attribute}` is not meant to come from the bundle, check its "
         "spelling and that your code sets it before predict."
     )
+
+
+def input_path_refused_message(component_name: str) -> str:
+    """Say why a graph node does not take its bundle path from the data it received."""
+    return (
+        f"Inference component {component_name!r} received {MODEL_PATH_KEY!r} in its input at "
+        "a graph node. A node's input can come from outside the run, and loading a bundle can "
+        f"run code, so a graph node takes the path only from {MODEL_PATH_KEY!r} in the node's "
+        "config. Set it there, or run the component on its own."
+    )
+
+
+def refuse_remote_path(path: str | Path) -> None:
+    """Refuse a UNC path or a URL before anything opens it; opening one reaches the network.
+
+    Windows also opens a share through the NT prefix (``\\??\\UNC\\host\\share``), which has no
+    drive to read, so both prefixes are judged on the normalised text.
+    """
+    text = str(path)
+    normal = ntpath.normpath(text.replace("/", "\\"))
+    if normal.startswith(("\\\\", "\\??\\")) or _URL_SCHEME.match(text):
+        raise ModelBundleError(
+            f"Model bundle path {text} is a remote location. Load a bundle only from a "
+            "local directory."
+        )
 
 
 def bundle_dir(model_path: str | Path) -> Path:
@@ -99,7 +130,7 @@ def read_manifest(directory: Path) -> dict[str, Any]:
 
 
 def deserialize_artifact(data: bytes, artifact_type: str) -> Any:
-    """Deserialize artifact bytes the way the platform loader does."""
+    """Deserialize artifact bytes as the platform loader does, but refuse an unknown type."""
     if artifact_type == "json":
         return json.loads(data.decode("utf-8"))
     if artifact_type == "pickle":
@@ -118,7 +149,10 @@ def deserialize_artifact(data: bytes, artifact_type: str) -> Any:
         return joblib.load(io.BytesIO(data))
     if artifact_type == "binary":
         return data
-    return pickle.loads(data)  # the platform default for an unknown type
+    raise ModelBundleError(
+        f"Unknown artifact_type {artifact_type!r}. Use one of: json, pickle, joblib, numpy, "
+        "binary, pytorch_state_dict, pytorch_module."
+    )
 
 
 def _read_artifact(directory: Path, name: str, info: Any) -> tuple[dict[str, Any], bytes]:
@@ -126,7 +160,14 @@ def _read_artifact(directory: Path, name: str, info: Any) -> tuple[dict[str, Any
         raise ModelBundleError(
             f"Artifact {name!r} in {MANIFEST_NAME} must declare filename and artifact_type."
         )
-    artifact_file = directory / str(info["filename"])
+    filename = str(info["filename"])
+    refuse_remote_path(filename)
+    artifact_file = (directory / filename).resolve()
+    if not artifact_file.is_relative_to(directory.resolve()):
+        raise ModelBundleError(
+            f"Artifact {name!r} in {MANIFEST_NAME} has filename {filename!r}, which is outside "
+            "the bundle directory."
+        )
     try:
         return info, artifact_file.read_bytes()
     except OSError as exc:
@@ -145,6 +186,7 @@ def _deserialize(name: str, data: bytes, artifact_type: str) -> Any:
 
 def load_model_bundle(component: Any, model_path: str | Path) -> None:
     """Set every artifact in the bundle at *model_path* on *component*."""
+    refuse_remote_path(model_path)
     directory = bundle_dir(model_path)
     manifest = read_manifest(directory)
     artifacts = manifest.get("artifacts") or {}

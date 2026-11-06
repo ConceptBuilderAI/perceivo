@@ -1,6 +1,6 @@
 extension_type: END
 name: The End
-description: Returns the finished story as the artifact and a short summary as response data.
+description: Returns the finished story as a text file artifact and a short summary as response data.
 tags:
   - beginner
   - end
@@ -30,7 +30,7 @@ input_ports:
 external_out_port:
   port_name: external_out
   port_type: external_out
-  artifact_type_input: text
+  artifact_type_input: file
   response_data:
     total_words:
       type: integer

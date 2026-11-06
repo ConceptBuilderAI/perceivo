@@ -303,3 +303,28 @@ def test_the_cli_reports_a_file_url_refusal_without_a_traceback(api, tmp_path, m
     assert str(path) in result.output.replace("\n", "")
     assert "Traceback" not in result.output
     _assert_nothing_reached(api)
+
+
+@pytest.mark.parametrize("key", sorted(URL_KEYS))
+async def test_a_dry_run_refuses_the_file_a_real_publish_refuses(api, tmp_path, key):
+    project = write_project(tmp_path / "proj")
+    path = _hostile(Path(project), key)
+    with pytest.raises(ConfigurationError) as err:
+        await publish(project, dry_run=True)
+    _assert_refused_naming(err, f"api.{key}", path)
+    _assert_nothing_reached(api)
+    # Control: the same project with a clean file dry-runs, so the refusal is the key's.
+    _write(Path(project), "api: {}\n")
+    assert (await publish(project, dry_run=True)).dry_run is True
+    _assert_nothing_reached(api)
+
+
+def test_the_cli_dry_run_refuses_a_file_url_without_a_traceback(api, tmp_path):
+    project = write_project(tmp_path / "proj")
+    path = _hostile(Path(project))
+    result = CliRunner().invoke(perceivo_cli, ["publish", project, "--dry-run"])
+    assert result.exit_code == 1, result.output
+    assert "api.url is refused" in result.output
+    assert str(path) in result.output.replace("\n", "")
+    assert "Traceback" not in result.output
+    _assert_nothing_reached(api)

@@ -70,6 +70,7 @@ def compile_orchestration(
 
     port_to_node, port_name_map = _build_port_maps(ports)
     _process_edges(edges, shells, port_to_node, port_name_map)
+    _check_policy_port_targets(edges, shells, port_to_node, ports)
     _apply_config_targets(shells)
 
     start_id, end_id = _find_start_end(shells)
@@ -161,10 +162,18 @@ def _build_shells(base: Optional[Path], nodes: list[Any]) -> dict[str, NodeShell
             manifest_path=_resolve_file(base, node.get("manifest")),
             project_path=_resolve_directory(base, node.get("project")),
             config=node.get("config") or {},
+            component_config=node.get("component_config") or {},
         )
+
+        if ctype == "REVIEW" and not shell.manifest_path and node.get("script"):
+            # A REVIEW is its manifest; a legacy stub's sibling YAML is that manifest.
+            stub = _against_base(base, node.get("script"))
+            if stub is not None and stub.with_suffix(".yaml").exists():
+                shell.manifest_path = str(stub.with_suffix(".yaml"))
 
         if shell.manifest_path:
             manifest = load_manifest(shell.manifest_path)
+            shell.manifest = dict(manifest) if isinstance(manifest, dict) else None
             shell.input_parameters = manifest.get("input_parameters", {})
             shell.secret_bindings = manifest.get("secret_bindings", {})
             shell.fsm_states = manifest.get("fsm_states", [])
@@ -215,6 +224,39 @@ def _process_edges(
         _apply_edge(edge, shells, port_to_node, port_name_map)
 
 
+# The edge kinds the runner executes. Any other kind raises: the runner has no
+# semantics for it, so skipping it would run a smaller graph than the one declared.
+RUNNABLE_EDGE_KINDS = frozenset({"MAINFLOW", "INVOKE"})
+
+
+def edge_kind_of(edge: Mapping[str, Any]) -> str:
+    """*edge*'s kind, upper-cased; raise when it is null, empty or not runnable.
+
+    An edge with neither a ``kind`` nor an ``edge_kind`` key is MAINFLOW, as it
+    was before kinds were stated (a project file written then). A key that is
+    present but null or empty, or a kind the runner cannot execute, raises
+    ``ConfigurationError`` (``ORCH-EDGE-KIND``) instead of dropping the edge.
+    """
+    if "kind" in edge:
+        raw = edge.get("kind")
+    elif "edge_kind" in edge:
+        raw = edge.get("edge_kind")
+    else:
+        return "MAINFLOW"
+    kind = str(raw or "").upper().strip()
+    if kind in RUNNABLE_EDGE_KINDS:
+        return kind
+    where = f"Edge {edge.get('source_port_id')!r} -> {edge.get('target_port_id')!r}"
+    if not kind:
+        raise ConfigurationError(
+            f"{where} has no kind; set MAINFLOW or INVOKE explicitly (ORCH-EDGE-KIND)"
+        )
+    raise ConfigurationError(
+        f"{where} has kind {raw!r}, which the local runner cannot execute; "
+        f"use MAINFLOW or INVOKE (ORCH-EDGE-KIND)"
+    )
+
+
 def _apply_edge(
     edge: dict[str, Any],
     shells: dict[str, NodeShell],
@@ -231,7 +273,7 @@ def _apply_edge(
     """
     source_port_id = edge.get("source_port_id", "")
     target_port_id = edge.get("target_port_id", "")
-    edge_kind = edge.get("kind", edge.get("edge_kind", "MAINFLOW"))
+    edge_kind = edge_kind_of(edge)
 
     source_node_id = _resolve_edge_node(source_port_id, "source", edge_kind, shells, port_to_node)
     target_node_id = _resolve_edge_node(target_port_id, "target", edge_kind, shells, port_to_node)
@@ -250,6 +292,39 @@ def _apply_edge(
             to_component_type=target_shell.component_type,
         )
         source_shell.invoke_connections.setdefault(port_name, []).append(conn)
+
+
+# A POLICY's one extra port and the only component type it may call (wiring rule D).
+_POLICY_PORT_CALLEES = {"agent": "AGENT", "tool": "TOOL"}
+
+
+def _check_policy_port_targets(
+    edges: list[Any],
+    shells: dict[str, NodeShell],
+    port_to_node: dict[str, str],
+    ports: list[Any],
+) -> None:
+    """Refuse a POLICY ``agent``/``tool`` port wired to the wrong component type.
+
+    The validator reports the same wiring (``ORCH-POLICY``); the runner refuses
+    it too, so a POLICY agent port never dispatches to anything but an AGENT.
+    """
+    port_types = {port.get("id", ""): str(port.get("port_type") or "").lower() for port in ports}
+    for edge in edges:
+        source_port_id = edge.get("source_port_id", "")
+        wanted = _POLICY_PORT_CALLEES.get(port_types.get(source_port_id, ""))
+        source = shells.get(port_to_node.get(source_port_id, ""))
+        target = shells.get(port_to_node.get(edge.get("target_port_id", ""), ""))
+        if wanted is None or source is None or target is None:
+            continue
+        if source.component_type.upper() != "POLICY":
+            continue
+        if target.component_type.upper() != wanted:
+            raise ConfigurationError(
+                f"POLICY node {source.node_id!r} {port_types[source_port_id]} port "
+                f"{source_port_id!r} may call only a {wanted}; it is wired to "
+                f"{target.component_type} node {target.node_id!r} (ORCH-POLICY)."
+            )
 
 
 def _resolve_edge_node(

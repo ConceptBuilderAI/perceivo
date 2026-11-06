@@ -12,7 +12,6 @@ from perceivo._internal.paths import resolve_within_project
 from perceivo.validator._paths import read_text_or_reason
 
 from ._component_ports import apply_component_ports
-from ._mainflow_translation import translate_mainflow_out_ports
 from ._manifest_overlay import overlay_manifest_ports
 
 
@@ -27,19 +26,40 @@ def _read_orchestration(orch_file: Path) -> Optional[dict[str, Any]]:
         return None
 
 
+def is_orchestration_template(config: Any) -> bool:
+    """Whether an orchestration's ``config`` carries the platform's template marker."""
+    if not isinstance(config, dict):
+        return False
+    value = config.get("is_orchestration_template")
+    return value is True or value == "true"
+
+
 def orchestration_unreadable(project_dir: str) -> Optional[str]:
     """Why the project's orchestration.yaml cannot be read, if it exists and cannot."""
     orch_file = Path(project_dir) / "orchestration.yaml"
     return read_text_or_reason(orch_file)[1] if orch_file.exists() else None
 
 
+def node_builds_component(node: Any) -> bool:
+    """Whether the loader builds a component for *node*: it names a script, or it is
+    a script-less REVIEW that names its manifest."""
+    if not isinstance(node, dict):
+        return False
+    if node.get("script"):
+        return True
+    return bool(node.get("manifest")) and str(node.get("component_type", "")).upper() == "REVIEW"
+
+
 def _build_component(node: dict[str, Any], path: Path) -> Optional[dict[str, Any]]:
     """Build a component dict from a node, or None if the node has no script."""
     script_name = node.get("script", "")
+    manifest_name = node.get("manifest", "")
     if not script_name:
+        # A REVIEW has no script: its manifest is its whole contract.
+        if manifest_name and str(node.get("component_type", "")).upper() == "REVIEW":
+            return _build_review_component(node, path, manifest_name)
         return None
 
-    manifest_name = node.get("manifest", "")
     # Graph-supplied paths are confined to the project, so a project naming
     # ``../../.ssh/id_rsa`` cannot make the validator read it.
     node_id = node.get("id") or node.get("name")
@@ -59,9 +79,50 @@ def _build_component(node: dict[str, Any], path: Path) -> Optional[dict[str, Any
         "manifest_unreadable": None,
         "script_unreadable": None,
     }
+    if manifest_path.exists():
+        comp["manifest_yaml"], comp["manifest_unreadable"] = read_text_or_reason(manifest_path)
     if script_path.exists():
         script, comp["script_unreadable"] = read_text_or_reason(script_path)
         comp["script"] = script or ""
+    elif _export_needs_script(node, comp["manifest_yaml"]):
+        comp["script_missing"] = script_name
+    return comp
+
+
+def _export_needs_script(node: dict[str, Any], manifest_yaml: Optional[str]) -> bool:
+    """Whether export refuses this node when its named script is absent.
+
+    Export bundles an ORCHESTRATION node's project and never its script, and it
+    bundles a REVIEW from its manifest alone. Every other node needs the file, so a
+    REVIEW manifest on a node of another type does not excuse it.
+    """
+    # Deferred: perceivo._bundle imports this package.
+    from perceivo._bundle._review_bundle import is_review_manifest
+
+    node_type = str(node.get("component_type", "")).upper()
+    if node_type == "ORCHESTRATION":
+        return False
+    if node_type != "REVIEW":
+        return True
+    try:
+        manifest = yaml.safe_load(manifest_yaml or "")
+    except yaml.YAMLError:
+        return True
+    return not is_review_manifest(manifest)
+
+
+def _build_review_component(node: dict[str, Any], path: Path, manifest_name: str) -> dict[str, Any]:
+    """A script-less REVIEW node's component: its manifest alone."""
+    node_id = node.get("id") or node.get("name")
+    manifest_path = resolve_within_project(path, manifest_name, field="manifest", node_id=node_id)
+    comp: dict[str, Any] = {
+        "name": node.get("name", manifest_name),
+        "component_type": node.get("component_type", ""),
+        "script": "",
+        "manifest_yaml": None,
+        "manifest_unreadable": None,
+        "script_unreadable": None,
+    }
     if manifest_path.exists():
         comp["manifest_yaml"], comp["manifest_unreadable"] = read_text_or_reason(manifest_path)
     return comp
@@ -98,8 +159,8 @@ def _expand_config_mainflow(
 ) -> None:
     """Materialize ``config.mainflow_target_node_*`` hops as MAINFLOW edges.
 
-    A node on the mainflow records its continuation in config, not as an edge
-    (the platform's phantom-port model). The bundle reader already expands that
+    A Pass-through node records its hop in config, not as an edge, as the
+    platform stores it. The bundle reader already expands that
     into an edge from a synthesized ``virtual`` out port; the project loader must
     do the same, or a project that spells its mainflow the way the platform
     requires would load as a broken chain, with END unwired and no mainflow
@@ -163,18 +224,19 @@ def _load_from_directory(project_dir: str) -> Optional[dict[str, Any]]:
         components.append(comp)
         component_by_node[str(node_id or "")] = comp
 
-    # Judge an AGENT/TOOL ``out`` hop as publish sends it: as a config hop from
-    # the node's in port, which carries the node's response contract.
-    kept_ports, edges, translated = translate_mainflow_out_ports(nodes, ports, edges)
     bundled: dict[str, list[dict[str, Any]]] = {}
     if isinstance(ports, list):
         # The platform counts the ports of the component publish creates, which
         # include manifest ports no row lists.
-        bundled = apply_component_ports(path, nodes, ports, source_ports, translated)
+        bundled = apply_component_ports(path, nodes, ports, source_ports)
         for node_id, bundled_ports in bundled.items():
             if node_id in component_by_node:
                 component_by_node[node_id]["ports"] = bundled_ports
-    ports = kept_ports
+        if isinstance(edges, list):
+            # Deferred: perceivo._bundle imports this package.
+            from perceivo._bundle._legacy_mainflow import rewrite_legacy_in_sourced_hops
+
+            ports, edges = rewrite_legacy_in_sourced_hops(component_types, ports, edges)
     _expand_config_mainflow(nodes, ports, edges)
 
     return {
@@ -183,5 +245,7 @@ def _load_from_directory(project_dir: str) -> Optional[dict[str, Any]]:
         "ports": ports,
         "component_types": component_types,
         "components": components,
+        "component_by_node": component_by_node,
+        "is_template": is_orchestration_template(orch.get("config")),
         "bundled_ports": bundled,
     }

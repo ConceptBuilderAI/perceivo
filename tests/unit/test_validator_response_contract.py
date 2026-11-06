@@ -33,6 +33,7 @@ async def agent(input: perceivo.primitives.AgentInput) -> perceivo.primitives.Ag
             data={"query": query},
         ),
         response_data={"answer": query, "result": query},
+        conversation_log="",
     )
 '''
 
@@ -185,7 +186,7 @@ def test_keys_returned_through_a_primitives_module_alias_are_read():
     import perceivo
     @perceivo.agent
     def f(input):
-        return p.AgentOutput(response_data={"answer": 1, "result": 2, "extra": 3})
+        return p.AgentOutput(response_data={"answer": 1, "result": 2, "extra": 3}, conversation_log="")
     """
     assert [m for *_x, m in _resp(script, "AGENT", _agent_manifest(_AGENT_DECLARED))] == [
         "Script returns response_data fields not declared on an output port: ['extra']"
@@ -198,7 +199,7 @@ def test_unverifiable_response_data_does_not_also_report_unreturned_fields():
     @perceivo.agent
     def f(input):
         other = input.parameters.get("extra_fields")
-        return perceivo.primitives.AgentOutput(response_data={**other, "answer": 1})
+        return perceivo.primitives.AgentOutput(response_data={**other, "answer": 1}, conversation_log="")
     """
     manifest = _agent_manifest({**_AGENT_DECLARED, "confidence": "float"})
     assert [i for i, *_x in _resp(script, "AGENT", manifest)] == ["VAL-UNVERIFIABLE-RESP-001"]
@@ -210,7 +211,7 @@ def test_verified_dynamic_contract_does_not_report_unreturned_fields():
     @perceivo.agent
     def f(input):
         k = input.parameters.get("k")
-        return perceivo.primitives.AgentOutput(response_data={k: 1})
+        return perceivo.primitives.AgentOutput(response_data={k: 1}, conversation_log="")
     """
     manifest = _agent_manifest(_AGENT_DECLARED)
     manifest["output_ports"][0].update(
@@ -225,7 +226,8 @@ def test_verified_passthrough_satisfies_only_forwarded_fields():
     @perceivo.agent
     def f(input):
         return perceivo.primitives.AgentOutput(
-            response_data={**input.request_data, "answer": 1}
+            response_data={**input.request_data, "answer": 1},
+            conversation_log="",
         )
     """
     manifest = _agent_manifest({"answer": "string", "query": "string"})

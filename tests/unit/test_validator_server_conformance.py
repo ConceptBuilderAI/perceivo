@@ -3,8 +3,11 @@
 The platform (the platform data service's ``OrchestrationValidator``) accepts graph
 patterns a stricter local validator would reject, because the SDK project format
 materializes the mainflow chain as ``MAINFLOW`` edges while the platform stores
-mainflow as node config (``mainflow_target_node_id``) and never runs its per-edge
-structural checks (connection matrix, single-edge-per-port cap) over them.
+mainflow as node config (``mainflow_target_node_id``) and never runs its
+connection matrix over them. The single-edge-per-port cap is the exception: the
+platform counts every explicit edge on a port, whatever its kind, together with
+the Pass-through hop a node stores in config. The local validator counts the
+same.
 
 These tests pin the reconciled rules — and, importantly, the negative cases
 that prove the relaxations did not disable validation of real (INVOKE) edges.
@@ -206,13 +209,14 @@ def test_unrelated_config_key_does_not_exempt():
 
 
 # ---------------------------------------------------------------------------
-# 2. Policy fan-out: a policy port with one INVOKE and one MAINFLOW edge is OK
+# 2. One port, one edge: every edge kind and every config hop counts
 # ---------------------------------------------------------------------------
 
 
-def test_policy_port_invoke_plus_mainflow_exit_not_multi():
+def test_policy_port_invoke_plus_mainflow_exit_is_multi():
     """An FSM policy port that invokes a POLICY component AND exits to END via
-    mainflow must not trip ORCH-MULTI (the MAINFLOW edge is not counted)."""
+    mainflow carries 2 edges. The platform counts every edge kind on a port
+    (PORT_MULTIPLE_EDGES), so the local validator reports ORCH-MULTI too."""
     nodes = [
         {"id": "s", "component_type": "START"},
         {"id": "f", "component_type": "FSM"},
@@ -235,7 +239,48 @@ def test_policy_port_invoke_plus_mainflow_exit_not_multi():
     ]
     report = _report(nodes, ports, edges)
     multi = [c for c in report.errors if c.id.startswith("ORCH-MULTI")]
-    assert multi == [], [c.message for c in multi]
+    assert [c.title for c in multi] == ["Multiple outgoing edges"], [c.message for c in multi]
+    assert "'f_pol'" in multi[0].message
+
+
+def _fan_graph():
+    nodes = [
+        {"id": "s", "component_type": "START"},
+        {"id": "a", "component_type": "AGENT"},
+        {"id": "b", "component_type": "AGENT"},
+        {"id": "e", "component_type": "END"},
+    ]
+    ports = [
+        {"id": "s_out", "node_id": "s", "port_type": "out"},
+        {"id": "s_ext", "node_id": "s", "port_type": "external_in"},
+        {"id": "a_in", "node_id": "a", "port_type": "in"},
+        {"id": "b_in", "node_id": "b", "port_type": "in"},
+        {"id": "e_in", "node_id": "e", "port_type": "in"},
+        {"id": "e_ext", "node_id": "e", "port_type": "external_out"},
+    ]
+    return nodes, ports
+
+
+def test_start_out_mainflow_fan_out_is_multi():
+    """START feeding two nodes over MAINFLOW is refused, as the platform refuses it."""
+    nodes, ports = _fan_graph()
+    edges = [
+        {"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"},
+        {"source_port_id": "s_out", "target_port_id": "b_in", "kind": "MAINFLOW"},
+    ]
+    multi = [c for c in _report(nodes, ports, edges).errors if c.id.startswith("ORCH-MULTI")]
+    assert [c.title for c in multi] == ["Multiple outgoing edges"]
+
+
+def test_config_hops_fan_in_on_end_is_multi():
+    """Two Pass-through hops stored as config land on END's one in port."""
+    nodes, ports = _fan_graph()
+    nodes[1]["config"] = {"mainflow_target_node_id": "e"}
+    nodes[2]["config"] = {"mainflow_target_node_ref": "e"}
+    edges = [{"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"}]
+    multi = [c for c in _report(nodes, ports, edges).errors if c.id.startswith("ORCH-MULTI")]
+    assert [c.title for c in multi] == ["Multiple incoming edges"]
+    assert "'e_in'" in multi[0].message
 
 
 def test_two_invoke_edges_on_one_port_still_multi():
@@ -261,8 +306,9 @@ def test_two_invoke_edges_on_one_port_still_multi():
 
 
 def test_agent_to_adapter_mainflow_allowed():
-    """A MAINFLOW transition AGENT -> ADAPTER must not trip ORCH-CONN (mainflow is
-    node config on the platform, never checked against the connection matrix)."""
+    """A Pass-through hop AGENT -> ADAPTER must not trip ORCH-CONN: it leaves the
+    AGENT's ``virtual`` out, which the platform stores as node config, not a
+    declared out the connection matrix judges."""
     nodes = [
         {"id": "s", "component_type": "START"},
         {"id": "a", "component_type": "AGENT"},
@@ -273,7 +319,7 @@ def test_agent_to_adapter_mainflow_allowed():
         {"id": "s_out", "node_id": "s", "port_type": "out"},
         {"id": "s_ext", "node_id": "s", "port_type": "external_in"},
         {"id": "a_in", "node_id": "a", "port_type": "in"},
-        {"id": "a_out", "node_id": "a", "port_type": "out"},
+        {"id": "a_out", "node_id": "a", "port_type": "out", "virtual": True},
         {"id": "d_in", "node_id": "d", "port_type": "in"},
         {"id": "e_in", "node_id": "e", "port_type": "in"},
         {"id": "e_ext", "node_id": "e", "port_type": "external_out"},
@@ -288,9 +334,9 @@ def test_agent_to_adapter_mainflow_allowed():
     assert conn == [], [c.message for c in conn]
 
 
-def test_agent_to_adapter_invoke_still_rejected():
-    """Negative: an INVOKE edge AGENT -> ADAPTER is still rejected (ADAPTER is not
-    in AGENT's allowed set on the server matrix)."""
+def test_agent_to_adapter_invoke_refused():
+    """An INVOKE edge AGENT -> ADAPTER is refused: an AGENT calls only TOOLs and a
+    REVIEW (rule of 2026-10-28), so ADAPTER is not in AGENT's allowed set."""
     nodes = [
         {"id": "a", "component_type": "AGENT"},
         {"id": "d", "component_type": "ADAPTER"},
@@ -301,15 +347,57 @@ def test_agent_to_adapter_invoke_still_rejected():
     ]
     edges = [{"source_port_id": "a_tool", "target_port_id": "d_in", "kind": "INVOKE"}]
     report = _report(nodes, ports, edges)
-    assert any(c.title == "Invalid connection" for c in report.errors)
+    refused = [c.message for c in report.errors if c.title == "Invalid connection"]
+    assert refused == ["AGENT cannot connect to ADAPTER."], refused
 
 
-def test_agent_to_orchestration_invoke_allowed():
-    """AGENT -> ORCHESTRATION (nested orchestration) is allowed on the
-    server matrix; the local matrix must match."""
+def test_agent_invokes_only_tools_and_a_review():
+    """An AGENT calls TOOLs and at most one REVIEW; it chains only in
+    Pass-through mode, so its INVOKE row names no chain target, END included.
+    FSM -> ORCHESTRATION (nested orchestration) stays allowed."""
     from perceivo.validator._orchestration._constants import ALLOWED_CONNECTIONS
 
-    assert "ORCHESTRATION" in ALLOWED_CONNECTIONS["AGENT"]
+    assert ALLOWED_CONNECTIONS["AGENT"] == {"TOOL", "REVIEW"}
     assert "ORCHESTRATION" in ALLOWED_CONNECTIONS["FSM"]
     assert "LAYER" not in ALLOWED_CONNECTIONS
     assert all("LAYER" not in targets for targets in ALLOWED_CONNECTIONS.values())
+
+
+def test_start_edge_plus_config_hop_to_another_node_is_multi():
+    """START wired to one node by an edge and to another by its config hop has
+    two successors on its one out port; the platform refuses it, so the SDK reports ORCH-MULTI."""
+    nodes, ports = _fan_graph()
+    nodes[0]["config"] = {"mainflow_target_node_ref": "b"}
+    edges = [{"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"}]
+    multi = [c for c in _report(nodes, ports, edges).errors if c.id.startswith("ORCH-MULTI")]
+    assert [c.title for c in multi] == ["Multiple outgoing edges"]
+    assert "'s_out'" in multi[0].message
+
+
+def test_edge_onto_a_template_exposed_in_is_refused():
+    """The platform refuses any edge onto a template's exposed in
+    (PORT_EXPOSED_IN_UNSUPPORTED), so the SDK reports
+    ORCH-EXPOSED-IN; the template's merged in stays connectable.
+    Relax point: when the platform routes exposed ports."""
+    nodes, ports = _fan_graph()
+    nodes.insert(2, {"id": "t", "component_type": "ORCHESTRATION"})
+    ports += [
+        {
+            "id": "t_in",
+            "node_id": "t",
+            "key": "orchestration",
+            "direction": "in",
+            "port_type": "in",
+        },
+        {"id": "t_x", "node_id": "t", "key": "inner.in", "direction": "in", "port_type": "in"},
+    ]
+    start = {"source_port_id": "s_out", "target_port_id": "a_in", "kind": "MAINFLOW"}
+
+    def exposed(edges):
+        errors = _report(nodes, ports, edges).errors
+        return [c for c in errors if c.id.startswith("ORCH-EXPOSED-IN")]
+
+    onto_exposed = {"source_port_id": "b_in", "target_port_id": "t_x", "kind": "INVOKE"}
+    onto_merged = {"source_port_id": "b_in", "target_port_id": "t_in", "kind": "INVOKE"}
+    assert len(exposed([start, onto_exposed])) == 1
+    assert exposed([start, onto_merged]) == []

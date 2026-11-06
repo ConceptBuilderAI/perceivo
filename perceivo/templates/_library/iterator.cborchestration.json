@@ -84,7 +84,7 @@
       ],
       "prebuilt_asset_id": null,
       "requires_gpu": false,
-      "script": "import perceivo\n\n\n@perceivo.policy\nasync def iterator_policy_internal(\n    input: perceivo.primitives.PolicyInput,\n) -> perceivo.primitives.PolicyOutput:\n    \"\"\"Decide whether a failed item ends the Iterator's loop.\"\"\"\n    rd = input.request_data or {}\n    failed = int(rd.get(\"failed\", 0) or 0)\n    max_failures = int(rd.get(\"max_failures\", 0) or 0)\n\n    if not rd.get(\"continue_on_error\", False):\n        reason = f\"item failed and Continue On Error is off: {rd.get('last_error', '')}\".rstrip(\n            \": \"\n        )\n    elif max_failures and failed >= max_failures:\n        reason = f\"{failed} items failed, reaching Max Failures ({max_failures})\"\n    else:\n        return perceivo.primitives.PolicyOutput(\n            next_state=\"continue\", response_data={\"should_exit\": False, \"exit_reason\": \"\"}\n        )\n    return perceivo.primitives.PolicyOutput(\n        next_state=\"exit\", response_data={\"should_exit\": True, \"exit_reason\": reason}\n    )\n",
+      "script": "import perceivo\n\n\n@perceivo.policy\nasync def iterator_policy_internal(\n    input: perceivo.primitives.PolicyInput,\n) -> perceivo.primitives.PolicyOutput:\n    \"\"\"Decide whether a failed item ends the Iterator's loop.\"\"\"\n    rd = input.request_data or {}\n    failed = int(rd.get(\"failed\", 0) or 0)\n    max_failures = int(rd.get(\"max_failures\", 0) or 0)\n    perceivo.log.info(\n        \"Iterator Policy: item failed\",\n        completed=int(rd.get(\"completed\", 0) or 0),\n        failed=failed,\n        total=int(rd.get(\"total\", 0) or 0),\n    )\n\n    if not rd.get(\"continue_on_error\", False):\n        reason = f\"item failed and Continue On Error is off: {rd.get('last_error', '')}\".rstrip(\n            \": \"\n        )\n    elif max_failures and failed >= max_failures:\n        reason = f\"{failed} items failed, reaching Max Failures ({max_failures})\"\n    else:\n        return perceivo.primitives.PolicyOutput(\n            next_state=\"continue\", response_data={\"should_exit\": False, \"exit_reason\": \"\"}\n        )\n    return perceivo.primitives.PolicyOutput(\n        next_state=\"exit\", response_data={\"should_exit\": True, \"exit_reason\": reason}\n    )\n",
       "short_description": "The control policy of the Iterator template; decides whether a failed item ends the loop.",
       "tags": [],
       "template_source_id": null
@@ -100,11 +100,11 @@
         "input_parameters": {
           "declarations": [
             {
-              "_schema_type": "string",
-              "label": "prompt",
-              "name": "prompt",
+              "_schema_type": "array",
+              "label": "items",
+              "name": "items",
               "required": true,
-              "type": "text"
+              "type": "array"
             }
           ],
           "values": {}
@@ -119,7 +119,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
+      "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\n  # The run-input contract: the START's config.input_parameters.declarations,\n  # forwarded unchanged as the run's request_data.\n  request_data:\n    items: array - The list to iterate; the FSM's Item Key reads it.\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
       "name": "ITERATOR - START (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -133,12 +133,12 @@
           "base_schema": null,
           "contract": {
             "properties": {
-              "prompt": {
-                "type": "string"
+              "items": {
+                "type": "array"
               }
             },
             "required": [
-              "prompt"
+              "items"
             ],
             "type": "object"
           },
@@ -149,9 +149,9 @@
           "port_type": "external_in",
           "post_tool_contract": null,
           "request_data_schema": {
-            "prompt": {
+            "items": {
               "required": true,
-              "type": "string"
+              "type": "array"
             }
           },
           "response_data_schema": null,
@@ -168,12 +168,12 @@
           "base_schema": null,
           "contract": {
             "properties": {
-              "prompt": {
-                "type": "string"
+              "items": {
+                "type": "array"
               }
             },
             "required": [
-              "prompt"
+              "items"
             ],
             "type": "object"
           },
@@ -184,9 +184,9 @@
           "port_type": "out",
           "post_tool_contract": null,
           "request_data_schema": {
-            "prompt": {
+            "items": {
               "required": true,
-              "type": "string"
+              "type": "array"
             }
           },
           "response_data_schema": null,
@@ -266,7 +266,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: fsm\nname: Iterator\ndescription: >\n  FSM layer that runs its handler slot once per item of an incoming array,\n  in order or a bounded number at a time, and returns every item's result\n  in input order. After a failed item the paired policy decides whether to\n  carry on; when it stops the loop, the run fails.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: optional(json)\n    artifact_type_output: json\n    request_data:\n      items: array (optional) - The array to iterate; read from Item Key, which may be a dotted path.\n    response_data:\n      results: array - Each item's response_data in input order; null for a failed item.\n      total: integer - How many items there were.\n      completed: integer - How many items the handler finished.\n      failed: integer - How many items failed; above 0 only when Continue On Error is on.\n      errors: array - index and error for each failed item, in input order.\n\nstate_ports:\n  - port_name: handler\n    artifact_type_input: none\n    artifact_type_output: none\n\npolicy_ports:\n  - port_name: policy\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      should_exit: boolean - True when the loop must stop.\n      exit_reason: string (optional) - Why the loop stops.\n\ninput_parameters:\n  - name: item_key\n    type: text\n    label: Item Key\n    default: items\n    description: Where the array is in the incoming data; a dotted path such as state_1.files works.\n  - name: max_parallel\n    type: integer\n    label: Max Parallel\n    default: 1\n    description: How many items run at once; 1 runs them strictly in order.\n  - name: continue_on_error\n    type: boolean\n    label: Continue On Error\n    default: false\n    description: Off (default) fails the run at the first failed item. On records failures in errors and carries on.\n  - name: max_failures\n    type: integer\n    label: Max Failures\n    default: 0\n    description: With Continue On Error on, fail the run once this many items have failed; 0 means no limit.\n",
+      "manifest_yaml": "extension_type: fsm\nname: Iterator\ndescription: >\n  FSM layer that runs its handler slot once per item of an incoming array,\n  in order or a bounded number at a time, and returns every item's result\n  in input order. After a failed item the paired policy decides whether to\n  carry on; when it stops the loop, the run fails.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: optional(json)\n    artifact_type_output: json\n    # The array is read at the instance's Item Key (a dotted path, \"items\" by\n    # default), and every handler run receives the whole incoming data plus the\n    # three iterator_* fields, so the keys consumed are set per instance.\n    request_data_contract: dynamic\n    request_data_contract_reason: >\n      The array's location is the instance's item_key parameter (a dotted path),\n      so the key consumed is chosen by instance configuration.\n    request_data_passthrough: true\n    request_data_passthrough_reason: >-\n      Every handler run receives the whole incoming data unchanged, plus the\n      three iterator_* fields.\n    response_data:\n      results: array - Each item's response_data in input order; null for a failed item.\n      total: integer - How many items there were.\n      completed: integer - How many items the handler finished.\n      failed: integer - How many items failed; above 0 only when Continue On Error is on.\n      errors: array - index and error for each failed item, in input order.\n\nstate_ports:\n  - port_name: handler\n    artifact_type_input: none\n    artifact_type_output: none\n\npolicy_ports:\n  - port_name: policy\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      completed: integer - Items finished so far.\n      failed: integer - Items failed so far.\n      total: integer - Items in the array.\n      last_error: string - The error of the item that just failed.\n      continue_on_error: boolean - The Continue On Error setting.\n      max_failures: integer - The Max Failures setting; 0 means no limit.\n    response_data:\n      should_exit: boolean - True when the loop must stop.\n      exit_reason: string (optional) - Why the loop stops.\n\ninput_parameters:\n  - name: item_key\n    type: text\n    label: Item Key\n    default: items\n    description: Where the array is in the incoming data; a dotted path such as state_1.files works.\n  - name: max_parallel\n    type: integer\n    label: Max Parallel\n    default: 1\n    description: How many items run at once; 1 runs them strictly in order.\n  - name: continue_on_error\n    type: boolean\n    label: Continue On Error\n    default: false\n    description: Off (default) fails the run at the first failed item. On records failures in errors and carries on.\n  - name: max_failures\n    type: integer\n    label: Max Failures\n    default: 0\n    description: With Continue On Error on, fail the run once this many items have failed; 0 means no limit.\n",
       "name": "ITERATOR - FSM (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -287,13 +287,7 @@
           "multi_artifact": false,
           "port_type": "in",
           "post_tool_contract": null,
-          "request_data_schema": {
-            "items": {
-              "description": "The array to iterate; read from Item Key, which may be a dotted path.",
-              "required": false,
-              "type": "array"
-            }
-          },
+          "request_data_schema": null,
           "response_data_schema": {
             "completed": {
               "description": "How many items the handler finished.",
@@ -341,7 +335,32 @@
           "multi_artifact": false,
           "port_type": "policy",
           "post_tool_contract": null,
-          "request_data_schema": null,
+          "request_data_schema": {
+            "completed": {
+              "required": true,
+              "type": "integer"
+            },
+            "continue_on_error": {
+              "required": true,
+              "type": "boolean"
+            },
+            "failed": {
+              "required": true,
+              "type": "integer"
+            },
+            "last_error": {
+              "required": true,
+              "type": "string"
+            },
+            "max_failures": {
+              "required": true,
+              "type": "integer"
+            },
+            "total": {
+              "required": true,
+              "type": "integer"
+            }
+          },
           "response_data_schema": {
             "exit_reason": {
               "description": "Why the loop stops.",
@@ -381,7 +400,7 @@
       ],
       "prebuilt_asset_id": null,
       "requires_gpu": false,
-      "script": "import asyncio\n\nimport perceivo\n\n_FALSY = (\"false\", \"0\", \"no\", \"off\", \"\")\n\n\ndef _flag(value) -> bool:\n    if isinstance(value, bool):\n        return value\n    if value is None:\n        return False\n    return str(value).strip().lower() not in _FALSY\n\n\ndef _whole(name: str, default: int, low: int, high: int) -> int:\n    raw = perceivo.params.get(name, default)\n    if raw is None or raw == \"\":\n        raw = default\n    try:\n        number = float(raw)\n    except (TypeError, ValueError):\n        raise ValueError(f\"{name} must be a whole number; got {raw!r}.\") from None\n    if number != int(number) or not low <= number <= high:\n        raise ValueError(f\"{name} must be a whole number from {low} to {high}; got {raw!r}.\")\n    return int(number)\n\n\ndef _resolve(data: dict, path: str):\n    value = data\n    for part in path.split(\".\"):\n        if not isinstance(value, dict) or part not in value:\n            return None\n        value = value[part]\n    return value\n\n\nasync def _should_stop(\n    index: int, completed: int, failed: int, total: int, last_error: str, settings: dict\n) -> tuple[bool, str]:\n    \"\"\"Ask the paired policy whether a failure ends the loop. No answer fails the run.\"\"\"\n    try:\n        verdict = await perceivo.flow.invoke(\n            port_name=\"policy\",\n            request_data={\n                \"completed\": completed,\n                \"failed\": failed,\n                \"total\": total,\n                \"last_error\": last_error,\n                **settings,\n            },\n        )\n    except Exception as exc:\n        raise RuntimeError(\n            f\"Iterator stopped at item {index} of {total}: \"\n            f\"the policy could not be reached ({type(exc).__name__})\"\n        ) from exc\n    answer = (verdict or {}).get(\"response_data\") or {}\n    return bool(answer.get(\"should_exit\", True)), str(answer.get(\"exit_reason\") or \"\")\n\n\n@perceivo.fsm\nasync def iterator(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    \"\"\"Run the handler slot once per item of an array, in order or a few at a time.\n\n    The array is read from the incoming data at Item Key. Each run receives the\n    incoming data plus iterator_item, iterator_index and iterator_total.\n    After a failed item the paired policy decides whether to carry on; when it\n    stops the loop, the run fails with that item's error. Failures are tolerated\n    only when Continue On Error is on, and are then listed in errors.\n    \"\"\"\n    item_key = str(perceivo.params.get(\"item_key\", \"items\") or \"items\").strip()\n    max_parallel = _whole(\"max_parallel\", 1, 1, 50)\n    max_failures = _whole(\"max_failures\", 0, 0, 1_000_000)\n    continue_on_error = _flag(perceivo.params.get(\"continue_on_error\", False))\n\n    data = dict(input.request_data or {})\n    if input.artifact is not None and isinstance(input.artifact.data, dict):\n        data = {**input.artifact.data, **data}\n\n    items = _resolve(data, item_key)\n    if items is None:\n        raise ValueError(f\"No '{item_key}' in the incoming data; received {sorted(data)}.\")\n    if not isinstance(items, list):\n        raise ValueError(f\"'{item_key}' must be an array; got {type(items).__name__}.\")\n\n    total = len(items)\n    settings = {\"continue_on_error\": continue_on_error, \"max_failures\": max_failures}\n    results: list = [None] * total\n    errors: list = []\n    state = {\"completed\": 0, \"failed\": 0, \"stopped\": False}\n    perceivo.log.info(\"Iterator starting\", total=total, max_parallel=max_parallel)\n\n    async def run_item(index: int) -> None:\n        if state[\"stopped\"]:\n            return\n        request = {\n            **data,\n            \"iterator_item\": items[index],\n            \"iterator_index\": index,\n            \"iterator_total\": total,\n        }\n        try:\n            outcome = await perceivo.flow.invoke(port_name=\"handler\", request_data=request)\n        except Exception as exc:\n            state[\"failed\"] += 1\n            message = f\"{type(exc).__name__}: {exc}\"\n            errors.append({\"index\": index, \"error\": message})\n            perceivo.log.warning(\"Iterator item failed\", index=index, error_type=type(exc).__name__)\n            if state[\"stopped\"]:\n                return\n            try:\n                stop, reason = await _should_stop(\n                    index, state[\"completed\"], state[\"failed\"], total, message, settings\n                )\n            except RuntimeError:\n                state[\"stopped\"] = True\n                raise\n            if not stop or state[\"stopped\"]:\n                return\n            state[\"stopped\"] = True\n            raise RuntimeError(\n                f\"Iterator stopped at item {index} of {total}: \"\n                f\"{reason or 'the policy ended the loop'}\"\n            ) from exc\n        results[index] = (outcome or {}).get(\"response_data\") or {}\n        state[\"completed\"] += 1\n\n    if max_parallel == 1:\n        for index in range(total):\n            await run_item(index)\n    else:\n        gate = asyncio.Semaphore(max_parallel)\n\n        async def bounded(index: int) -> None:\n            async with gate:\n                await run_item(index)\n\n        # Every started item is awaited before the stop is raised, so none is left\n        # running behind a failed run; items not yet started see the stop and skip.\n        outcomes = await asyncio.gather(*(bounded(i) for i in range(total)), return_exceptions=True)\n        for outcome in outcomes:\n            if isinstance(outcome, BaseException):\n                raise outcome\n\n    errors.sort(key=lambda e: e[\"index\"])\n    summary = {\n        \"results\": results,\n        \"total\": total,\n        \"completed\": state[\"completed\"],\n        \"failed\": state[\"failed\"],\n        \"errors\": errors,\n    }\n    perceivo.log.info(\"Iterator finished\", completed=state[\"completed\"], failed=state[\"failed\"])\n    return perceivo.primitives.FsmOutput(\n        artifact=perceivo.primitives.Artifact(\n            type=perceivo.primitives.ArtifactType.JSON, data=summary, mime_type=\"application/json\"\n        ),\n        response_data=summary,\n    )\n",
+      "script": "import asyncio\n\nimport perceivo\n\n_FALSY = (\"false\", \"0\", \"no\", \"off\", \"\")\n\n\ndef _flag(value) -> bool:\n    if isinstance(value, bool):\n        return value\n    if value is None:\n        return False\n    return str(value).strip().lower() not in _FALSY\n\n\ndef _whole(name: str, default: int, low: int, high: int) -> int:\n    raw = perceivo.params.get(name, default)\n    if raw is None or raw == \"\":\n        raw = default\n    try:\n        number = float(raw)\n    except (TypeError, ValueError):\n        raise ValueError(f\"{name} must be a whole number; got {raw!r}.\") from None\n    if number != int(number) or not low <= number <= high:\n        raise ValueError(f\"{name} must be a whole number from {low} to {high}; got {raw!r}.\")\n    return int(number)\n\n\ndef _resolve(data: dict, path: str):\n    value = data\n    for part in path.split(\".\"):\n        if not isinstance(value, dict) or part not in value:\n            return None\n        value = value[part]\n    return value\n\n\nasync def _should_stop(\n    index: int,\n    completed: int,\n    failed: int,\n    total: int,\n    last_error: str,\n    continue_on_error: bool,\n    max_failures: int,\n) -> tuple[bool, str]:\n    \"\"\"Ask the paired policy whether a failure ends the loop. No answer fails the run.\"\"\"\n    try:\n        verdict = await perceivo.flow.invoke(\n            port_name=\"policy\",\n            request_data={\n                \"completed\": completed,\n                \"failed\": failed,\n                \"total\": total,\n                \"last_error\": last_error,\n                \"continue_on_error\": continue_on_error,\n                \"max_failures\": max_failures,\n            },\n        )\n    except Exception as exc:\n        raise RuntimeError(\n            f\"Iterator stopped at item {index} of {total}: \"\n            f\"the policy could not be reached ({type(exc).__name__})\"\n        ) from exc\n    answer = (verdict or {}).get(\"response_data\") or {}\n    return bool(answer.get(\"should_exit\", True)), str(answer.get(\"exit_reason\") or \"\")\n\n\n@perceivo.fsm\nasync def iterator(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    \"\"\"Run the handler slot once per item of an array, in order or a few at a time.\n\n    The array is read from the incoming data at Item Key. Each run receives the\n    incoming data plus iterator_item, iterator_index and iterator_total.\n    After a failed item the paired policy decides whether to carry on; when it\n    stops the loop, the run fails with that item's error. Failures are tolerated\n    only when Continue On Error is on, and are then listed in errors.\n    \"\"\"\n    item_key = str(perceivo.params.get(\"item_key\", \"items\") or \"items\").strip()\n    max_parallel = _whole(\"max_parallel\", 1, 1, 50)\n    max_failures = _whole(\"max_failures\", 0, 0, 1_000_000)\n    continue_on_error = _flag(perceivo.params.get(\"continue_on_error\", False))\n\n    data = input.request_data or {}\n    if input.artifact is not None and isinstance(input.artifact.data, dict):\n        data = {**input.artifact.data, **data}\n\n    items = _resolve(data, item_key)\n    if items is None:\n        raise ValueError(f\"No '{item_key}' in the incoming data; received {sorted(data)}.\")\n    if not isinstance(items, list):\n        raise ValueError(f\"'{item_key}' must be an array; got {type(items).__name__}.\")\n\n    total = len(items)\n    results: list = [None] * total\n    errors: list = []\n    state = {\"completed\": 0, \"failed\": 0, \"stopped\": False}\n    perceivo.log.info(\"Iterator starting\", total=total, max_parallel=max_parallel)\n\n    async def run_item(index: int) -> None:\n        if state[\"stopped\"]:\n            return\n        request = {\n            **data,\n            \"iterator_item\": items[index],\n            \"iterator_index\": index,\n            \"iterator_total\": total,\n        }\n        try:\n            outcome = await perceivo.flow.invoke(port_name=\"handler\", request_data=request)\n        except Exception as exc:\n            state[\"failed\"] += 1\n            message = f\"{type(exc).__name__}: {exc}\"\n            errors.append({\"index\": index, \"error\": message})\n            perceivo.log.warning(\"Iterator item failed\", index=index, error_type=type(exc).__name__)\n            if state[\"stopped\"]:\n                return\n            try:\n                stop, reason = await _should_stop(\n                    index,\n                    state[\"completed\"],\n                    state[\"failed\"],\n                    total,\n                    message,\n                    continue_on_error,\n                    max_failures,\n                )\n            except RuntimeError:\n                state[\"stopped\"] = True\n                raise\n            if not stop or state[\"stopped\"]:\n                return\n            state[\"stopped\"] = True\n            raise RuntimeError(\n                f\"Iterator stopped at item {index} of {total}: \"\n                f\"{reason or 'the policy ended the loop'}\"\n            ) from exc\n        results[index] = (outcome or {}).get(\"response_data\") or {}\n        state[\"completed\"] += 1\n\n    if max_parallel == 1:\n        for index in range(total):\n            await run_item(index)\n    else:\n        gate = asyncio.Semaphore(max_parallel)\n\n        async def bounded(index: int) -> None:\n            async with gate:\n                await run_item(index)\n\n        # Every started item is awaited before the stop is raised, so none is left\n        # running behind a failed run; items not yet started see the stop and skip.\n        outcomes = await asyncio.gather(*(bounded(i) for i in range(total)), return_exceptions=True)\n        for outcome in outcomes:\n            if isinstance(outcome, BaseException):\n                raise outcome\n\n    errors.sort(key=lambda e: e[\"index\"])\n    summary = {\n        \"results\": results,\n        \"total\": total,\n        \"completed\": state[\"completed\"],\n        \"failed\": state[\"failed\"],\n        \"errors\": errors,\n    }\n    perceivo.log.info(\"Iterator finished\", completed=state[\"completed\"], failed=state[\"failed\"])\n    return perceivo.primitives.FsmOutput(\n        artifact=perceivo.primitives.Artifact(\n            type=perceivo.primitives.ArtifactType.JSON, data=summary, mime_type=\"application/json\"\n        ),\n        response_data=summary,\n    )\n",
       "short_description": "The engine of the Iterator template. It runs the handler slot once per item and gathers the results.",
       "tags": [],
       "template_source_id": null
@@ -408,7 +427,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: json\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: json\n  artifact_type_output: json\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\n",
+      "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: none\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: none\n  artifact_type_output: none\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\n",
       "name": "ITERATOR - END (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -417,21 +436,33 @@
           "artifact_output_schema": null,
           "artifact_type_constraint": null,
           "artifact_type_input": "json",
-          "artifact_type_output": "json",
+          "artifact_type_output": "none",
           "artifact_types": null,
           "base_schema": null,
           "contract": {
             "properties": {
-              "Refute": {
-                "type": "string"
+              "completed": {
+                "type": "integer"
               },
-              "Support": {
-                "type": "string"
+              "errors": {
+                "type": "array"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "results": {
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
               }
             },
             "required": [
-              "Support",
-              "Refute"
+              "completed",
+              "errors",
+              "failed",
+              "results",
+              "total"
             ],
             "type": "object"
           },
@@ -443,13 +474,25 @@
           "post_tool_contract": null,
           "request_data_schema": null,
           "response_data_schema": {
-            "Refute": {
+            "completed": {
               "required": true,
-              "type": "string"
+              "type": "integer"
             },
-            "Support": {
+            "errors": {
               "required": true,
-              "type": "string"
+              "type": "array"
+            },
+            "failed": {
+              "required": true,
+              "type": "integer"
+            },
+            "results": {
+              "required": true,
+              "type": "array"
+            },
+            "total": {
+              "required": true,
+              "type": "integer"
             }
           },
           "tool_call": false
@@ -459,22 +502,34 @@
           "artifact_input_schema": null,
           "artifact_output_schema": null,
           "artifact_type_constraint": null,
-          "artifact_type_input": "json",
-          "artifact_type_output": "json",
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
           "artifact_types": null,
           "base_schema": null,
           "contract": {
             "properties": {
-              "Refute": {
-                "type": "string"
+              "completed": {
+                "type": "integer"
               },
-              "Support": {
-                "type": "string"
+              "errors": {
+                "type": "array"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "results": {
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
               }
             },
             "required": [
-              "Support",
-              "Refute"
+              "completed",
+              "errors",
+              "failed",
+              "results",
+              "total"
             ],
             "type": "object"
           },
@@ -486,13 +541,25 @@
           "post_tool_contract": null,
           "request_data_schema": null,
           "response_data_schema": {
-            "Refute": {
+            "completed": {
               "required": true,
-              "type": "string"
+              "type": "integer"
             },
-            "Support": {
+            "errors": {
               "required": true,
-              "type": "string"
+              "type": "array"
+            },
+            "failed": {
+              "required": true,
+              "type": "integer"
+            },
+            "results": {
+              "required": true,
+              "type": "array"
+            },
+            "total": {
+              "required": true,
+              "type": "integer"
             }
           },
           "tool_call": false
@@ -503,6 +570,76 @@
       "script": "import perceivo\n\n\n@perceivo.end\nasync def generic_end(input: perceivo.primitives.EndInput) -> perceivo.primitives.EndOutput:\n    return perceivo.primitives.EndOutput(\n        artifact=None,\n        response_data=input.response_data or {},\n    )\n",
       "short_description": "The exit of the Iterator template. It returns the collected results of every item.",
       "tags": [],
+      "template_source_id": null
+    },
+    "comp_4": {
+      "additional_packages": null,
+      "artifact_type_input": "none",
+      "artifact_type_output": "none",
+      "asset_id": null,
+      "category": "TOOL",
+      "config": {
+        "detected_endpoints": [],
+        "icon": {
+          "type": "lucide",
+          "value": "square-dashed"
+        },
+        "input_parameters": {
+          "declarations": [
+            {
+              "default": "",
+              "description": "The slot this placeholder fills, echoed as slot in the response.",
+              "label": "Slot Name",
+              "name": "slot_name",
+              "type": "text"
+            }
+          ],
+          "values": {
+            "slot_name": ""
+          }
+        },
+        "port_order": [
+          "input"
+        ],
+        "port_sides": {
+          "input": "top"
+        }
+      },
+      "description": "What it does Stands in for the per-item handler of the Iterator template until you put real work there. The template ships with one wired into every slot, so it runs end to end out of the box.\n\nHow it works The template's FSM invokes it over an INVOKE edge from one of its slot ports. It forwards everything it received unchanged and adds two fields: slot, the slot name set on the node, and slot_placeholder, always true, so you can tell placeholder output from real work.\n\nConfigure Slot Name: the slot this placeholder fills, echoed back as slot. Optional.\n\nIn and out In: the request data the FSM sends to the slot. Out: the same data, plus slot and slot_placeholder.\n\nUse it when It comes with the Iterator template. Replace it with the component that does the real work for that slot; you do not add it separately.",
+      "fsm_states": [],
+      "is_prebuilt_reference": false,
+      "is_template_clone": false,
+      "manifest_yaml": "extension_type: tool\nname: Iterator Slot Placeholder\ndescription: >\n  Placeholder for a Iterator slot. The template ships with it wired into every\n  slot so it runs end to end out of the box. It forwards everything it received\n  and adds the slot name. Replace it with the real work for that slot.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    # \"none\" on both sides so the INVOKE edge from the FSM's state port\n    # validates; the slot exchanges request_data, never an artifact.\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data_passthrough: true\n    request_data_passthrough_reason: >-\n      A placeholder stands in for whatever work the slot will hold, so it\n      forwards the caller's payload unchanged into its response_data beside the\n      two placeholder fields.\n    response_data_passthrough: request_data\n    response_data:\n      slot: string - The slot name configured on this node.\n      slot_placeholder: boolean - Always true; marks placeholder output.\n\ninput_parameters:\n  - name: slot_name\n    type: text\n    label: Slot Name\n    default: \"\"\n    description: The slot this placeholder fills, echoed as slot in the response.\n",
+      "name": "ITERATOR - SLOT PLACEHOLDER (SYSTEM, READ-ONLY)",
+      "ports": [
+        {
+          "allowed_states": null,
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "artifact_type_constraint": null,
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_types": null,
+          "base_schema": null,
+          "contract": {},
+          "direction": "IN",
+          "key": "input",
+          "label": "Input",
+          "multi_artifact": false,
+          "port_type": "in",
+          "post_tool_contract": null,
+          "tool_call": false
+        }
+      ],
+      "prebuilt_asset_id": null,
+      "requires_gpu": false,
+      "script": "import perceivo\n\n\n@perceivo.tool\nasync def iterator_slot_placeholder(input: perceivo.primitives.ToolInput) -> perceivo.primitives.ToolOutput:\n    \"\"\"Placeholder for one Iterator slot: forwards what it received.\n\n    The template ships with this component in each slot so it runs end to end\n    out of the box. Replace it with the real work for that slot. The response\n    carries everything received plus slot (the slot name set on the node) and\n    slot_placeholder, so a consumer can tell placeholder output from real work.\n    \"\"\"\n    request_data = input.request_data or {}\n    if not isinstance(request_data, dict):\n        raise TypeError(\"Iterator slot placeholder: request_data must be an object\")\n\n    slot = str(perceivo.params.get(\"slot_name\", \"\") or \"\")\n    perceivo.log.info(f\"Iterator slot placeholder ran for slot {slot!r}\")\n    response = {**request_data, \"slot\": slot, \"slot_placeholder\": True}\n    return perceivo.primitives.ToolOutput(\n        response_data=response,\n    )\n",
+      "short_description": "Placeholder for a Iterator slot: forwards what it received. Replace it with the real work.",
+      "tags": [
+        "template",
+        "control-flow",
+        "iteration"
+      ],
       "template_source_id": null
     }
   },
@@ -516,6 +653,11 @@
       "edge_kind": "INVOKE",
       "source_port_index": 2,
       "target_port_index": 3
+    },
+    {
+      "edge_kind": "INVOKE",
+      "source_port_index": 7,
+      "target_port_index": 8
     }
   ],
   "export_type": "orchestration",
@@ -528,7 +670,8 @@
       "config": {
         "port_sides": {
           "": "top"
-        }
+        },
+        "mode": "respond"
       },
       "local_id": "node_0",
       "name": "Iterator Policy",
@@ -540,7 +683,9 @@
     {
       "component_asset_id": "7756e459-bd76-4a64-a5a0-c639fceb7213",
       "component_ref": "comp_1",
-      "config": {},
+      "config": {
+        "mode": "pass_through"
+      },
       "local_id": "node_1",
       "name": "Iterator - Start",
       "position": {
@@ -556,7 +701,8 @@
         "mainflow_target_node_ref": "node_3",
         "port_sides": {
           "": "left"
-        }
+        },
+        "mode": "pass_through"
       },
       "local_id": "node_2",
       "name": "Iterator",
@@ -568,12 +714,35 @@
     {
       "component_asset_id": "c8f25c87-5dd0-482f-b5ed-6155182ba9c5",
       "component_ref": "comp_3",
-      "config": {},
+      "config": {
+        "mode": "pass_through"
+      },
       "local_id": "node_3",
       "name": "Iterator - End",
       "position": {
         "x": 710.0,
         "y": 36.0
+      }
+    },
+    {
+      "component_asset_id": null,
+      "component_ref": "comp_4",
+      "config": {
+        "input_parameters": {
+          "values": {
+            "slot_name": "handler"
+          }
+        },
+        "port_sides": {
+          "input": "top"
+        },
+        "mode": "respond"
+      },
+      "local_id": "node_4",
+      "name": "Iterator Handler - handler",
+      "position": {
+        "x": 170.0,
+        "y": 620.0
       }
     }
   ],
@@ -635,6 +804,20 @@
       "component_port_key": "external_output",
       "effective_contract": null,
       "node_ref": "node_3"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "OUT",
+      "component_port_key": "handler",
+      "effective_contract": null,
+      "node_ref": "node_2"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "IN",
+      "component_port_key": "input",
+      "effective_contract": null,
+      "node_ref": "node_4"
     }
   ],
   "secrets_required": []

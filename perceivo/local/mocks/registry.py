@@ -144,9 +144,14 @@ class MockRegistry:
         """
         return str(self.seed_for("chat").get("error") or "")
 
+    def _wants_http(self) -> bool:
+        """Whether this run needs the transport hook: a mocked LLM or seeded HTTP fixtures."""
+        http = self.seed_for("http")
+        return self.is_mock("llm") or bool(http.get("hosts")) or bool(http.get("block_unmatched"))
+
     def install_http(self) -> None:
-        """Install httpx interception for raw LLM/content-safety calls."""
-        if self._http_installed or not self.is_mock("llm"):
+        """Install transport interception for raw LLM, content-safety and fixture hosts."""
+        if self._http_installed or not self._wants_http():
             return
         from . import http_intercept
 
@@ -169,8 +174,8 @@ class MockRegistry:
         self._http_installed = False
 
     def sync_http(self) -> None:
-        """Match the httpx interception to the LLM service's current mode."""
-        if self.is_mock("llm"):
+        """Match the transport interception to the current modes and seed."""
+        if self._wants_http():
             self.install_http()
         else:
             self.uninstall_http()

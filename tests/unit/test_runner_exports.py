@@ -28,10 +28,12 @@ MOVED = {
 }
 
 
-def test_the_plane_is_exactly_the_four_verbs_and_run_record():
-    """``RunRecord`` is the one type here and it is not an exception to the rule:
-    it is a plane-owned type, not one of this plane's four verbs."""
+def test_the_plane_is_exactly_the_four_verbs_and_its_two_types():
+    """``RunRecord`` and ``ReviewOptions`` are the two types here and neither is
+    an exception to the rule: they are plane-owned types (``ReviewOptions`` is
+    the public type of the run verbs' ``review_options`` argument), not verbs."""
     assert sorted(runner.__all__) == [
+        "ReviewOptions",
         "RunRecord",
         "history",
         "run_component",

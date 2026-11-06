@@ -8,9 +8,10 @@ from perceivo.validator._orchestration._mainflow_dataflow import (
 
 
 def _chain(middle_response=None, **metadata):
+    """START -> AGENT -(Pass-through hop)-> END; the AGENT's contract is on its in port."""
     nodes = [
         {"id": "start", "component_type": "START"},
-        {"id": "middle", "component_type": "AGENT"},
+        {"id": "middle", "component_type": "AGENT", "config": {"mainflow_target_node_ref": "end"}},
         {"id": "end", "component_type": "END"},
     ]
     ports = [
@@ -27,14 +28,15 @@ def _chain(middle_response=None, **metadata):
             "direction": "in",
             "port_type": "in",
             "request_data_schema": {"origin": {"type": "string"}},
+            "response_data_schema": middle_response or {},
+            **metadata,
         },
         {
-            "id": "middle_out",
+            "id": "virtual_middle_out",
             "node_id": "middle",
             "direction": "out",
             "port_type": "out",
-            "response_data_schema": middle_response or {},
-            **metadata,
+            "virtual": True,
         },
         {
             "id": "end_in",
@@ -51,7 +53,7 @@ def _chain(middle_response=None, **metadata):
             "kind": "MAINFLOW",
         },
         {
-            "source_port_id": "middle_out",
+            "source_port_id": "virtual_middle_out",
             "target_port_id": "end_in",
             "kind": "MAINFLOW",
         },
@@ -155,11 +157,30 @@ def test_cycle_without_head_is_bounded_and_invents_no_fields():
 
 
 def test_invoke_contract_behavior_is_unchanged():
+    """An INVOKE edge is checked on request_data_schema; chain passthrough does not apply."""
     nodes, edges, ports = _chain(response_data_passthrough="request_data")
+    nodes.append({"id": "helper", "component_type": "TOOL"})
+    ports.extend(
+        [
+            {
+                "id": "middle_tool",
+                "node_id": "middle",
+                "port_type": "tool",
+                "response_data_passthrough": "request_data",
+            },
+            {
+                "id": "helper_in",
+                "node_id": "helper",
+                "direction": "in",
+                "port_type": "in",
+                "request_data_schema": {"origin": {"type": "string"}},
+            },
+        ]
+    )
     edges.append(
         {
-            "source_port_id": "middle_out",
-            "target_port_id": "end_in",
+            "source_port_id": "middle_tool",
+            "target_port_id": "helper_in",
             "kind": "INVOKE",
         }
     )

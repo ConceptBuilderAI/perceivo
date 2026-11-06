@@ -45,7 +45,7 @@ _MANIFEST_PORT_SECTIONS = (
 
 #: ``{template: {port_name}}`` — passthrough ports that must declare an output
 #: artifact type anyway. An ``in`` port on a mainflow type is bidirectional and
-#: the platform requires the field there (AGENT, LAYER, FSM). The declaration
+#: the platform requires the field there (AGENT, FSM). The declaration
 #: is still not allowed to be a guess: it must be ``optional(...)``, because the
 #: forwarded artifact is absent whenever nothing arrived.
 _MAINFLOW_PASSTHROUGH_PORTS = {"fsm": {"input"}}
@@ -62,7 +62,9 @@ def _parse(raw):
 
 def _manifest_ports(template: str, sections=_MANIFEST_PORT_SECTIONS) -> dict[str, dict]:
     """``{port_name: port_def}`` across the requested port sections."""
-    manifest = yaml.safe_load(_TYPE_SKELETONS[template]["manifest"].replace("{{name}}", "x"))
+    raw = _TYPE_SKELETONS[template]["manifest"]
+    assert raw is not None
+    manifest = yaml.safe_load(raw.replace("{{name}}", "x"))
     assert "ports" not in manifest, (
         f"{template} declares a top-level `ports:` key; the platform reads "
         f"{', '.join(_MANIFEST_PORT_SECTIONS)} and would see no ports at all"
@@ -133,9 +135,10 @@ def test_start_declares_the_json_artifact_its_script_returns():
 
 def test_agent_declares_the_json_artifact_its_script_returns():
     ports = _manifest_ports("agent")
-    assert ports["output"]["artifact_type_output"] == "json"
-    # An `in` port's output type is the INVOKE return leg: what this component
-    # hands back to whoever invoked it.
+    # An AGENT declares no OUT port. Its one `in` port's output type is what it
+    # hands on in both modes: forward along the chain in Pass-through, back to
+    # whoever invoked it in Respond.
+    assert "output" not in ports
     assert ports["input"]["artifact_type_output"] == "json"
 
 

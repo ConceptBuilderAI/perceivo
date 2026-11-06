@@ -25,4 +25,5 @@ async def line_supervisor(input: AgentInput) -> AgentOutput:
     return AgentOutput(
         artifact=Artifact(type=ArtifactType.TEXT, data=f"{product}\n{traveler}"),
         response_data={"product": product, "stages_completed": stages_completed, "passed": passed},
+        conversation_log=f"Line Supervisor: {product} finished {stages_completed} stages; passed: {passed}.",
     )

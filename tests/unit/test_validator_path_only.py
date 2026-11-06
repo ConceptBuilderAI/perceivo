@@ -120,10 +120,16 @@ def test_the_public_validators_are_path_only(public, parameters):
 
 def test_the_in_memory_forms_are_private_and_still_work():
     report = validate_source(
-        script="import perceivo\n\n@perceivo.agent\nasync def a(i):\n    return i\n",
+        script=(
+            "import perceivo\n\n@perceivo.agent\nasync def a(i):\n"
+            "    return perceivo.primitives.AgentOutput(response_data={}, conversation_log=[])\n"
+        ),
         component_type="AGENT",
+        ports=[{"name": "input", "port_type": "in"}],
     )
-    assert report.valid, [c.message for c in report.errors]
+    # No error. Under the platform's full profile a warning (no ports, no
+    # conversation_log) still refuses, so the verdict is not asserted here.
+    assert not report.errors, [c.message for c in report.errors]
     empty = validate_graph(nodes=[], edges=[], ports=[])
     assert [c.id for c in empty.errors] == ["ORCH-EMPTY-001"]
 

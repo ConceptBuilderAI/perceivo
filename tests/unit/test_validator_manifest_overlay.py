@@ -199,12 +199,13 @@ def _tool_checks(rows: list[dict[str, Any]] | None) -> list[str]:
         "manifest_yaml": _TOOL_MANIFEST,
         "ports": rows,
     }
-    return [c.id for c in component_checks({"components": [comp]}, True) if c.severity == "error"]
+    checks = component_checks({"components": [comp]}, True)
+    return [c.id for c in checks if c.severity == "error" and "PORT-RULE" in c.id]
 
 
 def test_the_manifest_alone_breaks_the_tool_rule() -> None:
     """Control: judged on the manifest, the extra OUT port is a finding."""
-    assert _tool_checks(None) == ["T/PORT-RULE-001"]
+    assert _tool_checks(None) == ["T/VAL-PORT-RULES-001"]
 
 
 def test_the_rows_decide_the_port_rules() -> None:
@@ -214,7 +215,7 @@ def test_the_rows_decide_the_port_rules() -> None:
             {"key": "input", "port_type": "in", "direction": "IN"},
             {"key": "output", "port_type": "out", "direction": "OUT"},
         ]
-    ) == ["T/PORT-RULE-001"]
+    ) == ["T/VAL-PORT-RULES-001"]
 
 
 def test_the_loader_hands_each_component_its_bundled_ports(tmp_path: Path) -> None:

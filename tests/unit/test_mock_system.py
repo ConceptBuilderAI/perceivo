@@ -435,22 +435,19 @@ def test_cli_mock_add_rejects_unknown_service(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-async def test_review_component_auto_approves():
-    from perceivo.primitives import Artifact, ArtifactType, ReviewOutput
+async def test_a_review_component_with_no_manifest_mode_is_refused():
+    from perceivo.primitives import Artifact, ArtifactType
     from perceivo.runner._component_execution import execute_component
 
     class _Reviewer:
         async def run(self, inp):
-            return ReviewOutput(response_data={"note": "kept"})
+            raise AssertionError("a REVIEW script is never executed")
 
-    res = await execute_component(
-        _Reviewer(), "REVIEW", Artifact(type=ArtifactType.NONE, data=None), {}
-    )
-    assert res.success
-    assert res.response_data["approved"] is True
-    assert res.response_data["decision"] == "approved"
-    # the component's own response_data is preserved alongside the decision
-    assert res.response_data["note"] == "kept"
+    artifact = Artifact(type=ArtifactType.NONE, data=None)
+    # No manifest in reach, so no review_mode: there is no default mode to run in.
+    res = await execute_component(_Reviewer(), "REVIEW", artifact, {})
+    assert not res.success
+    assert "must declare review_mode (continue | pause | stop)" in (res.error or "")
 
 
 def test_run_cmd_result_dict_includes_trace():

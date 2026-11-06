@@ -1,5 +1,5 @@
 name: Finish Any Story
-description: Type the start of a story; a Claude agent writes the ending. Shows artifacts versus response data.
+description: Upload the start of a story as a text file; a Claude agent writes the ending. Shows artifacts versus response data.
 nodes:
 - id: node_story_start
   name: Story Start
@@ -17,6 +17,8 @@ nodes:
   position:
     x: 360
     y: 200
+  config:
+    mainflow_target_node_ref: node_the_end
 - id: node_the_end
   name: The End
   component_type: END
@@ -43,12 +45,6 @@ ports:
   port_type: in
   base_schema: AgentIn
   direction: IN
-- id: port_storyteller_output
-  node_id: node_storyteller
-  name: output
-  port_type: out
-  base_schema: AgentOut
-  direction: OUT
 - id: port_the_end_input
   node_id: node_the_end
   name: input
@@ -63,7 +59,4 @@ ports:
 edges:
 - source_port_id: port_story_start_output
   target_port_id: port_storyteller_input
-  kind: MAINFLOW
-- source_port_id: port_storyteller_output
-  target_port_id: port_the_end_input
   kind: MAINFLOW

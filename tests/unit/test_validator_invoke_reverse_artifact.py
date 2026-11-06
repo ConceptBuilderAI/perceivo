@@ -1,6 +1,6 @@
 """The platform's artifact checks, run by the SDK validator too.
 
-The platform refuses the v4 Execution Graph Classifier Router on import with an
+The platform refused the v4 Execution Graph Classifier Router on import with an
 INVOKE reverse artifact mismatch (the target returns ``text``, the source expects
 ``json``), which a check of only the forward pair, and only when both ports
 declare a type, does not see. The platform
@@ -9,10 +9,14 @@ artifact the source never declares, and on INVOKE edges checks the return leg:
 the invoked target's ``artifact_type_output`` must satisfy the caller's
 ``artifact_type_input``.
 
-The fixture is the router's Conditional Router bundle, verbatim, with
-its two ``@member:`` children reduced to START -> LLM Response Adapter -> END.
-The END's input port (``artifact_type_input: text``) is what the platform
-stamps on the branch node as its ``artifact_type_output``.
+The fixture is the platform's current classifier router seed
+(``execution-graph-classifier-router``), whose components all pass the current
+component validator, with its two ``@member:`` children (from the
+``company-policy-chatbot`` capability seed) reduced to START -> LLM Response
+Adapter -> END. The END's input port (``artifact_type_input: text``) is what the
+platform stamps on the branch node as its ``artifact_type_output``. The seed's
+state ports already declare ``text`` (the fix); ``_with_branch_input(..., "json")``
+reproduces the v4 router's mismatch on exactly those two ports.
 """
 
 from __future__ import annotations
@@ -33,10 +37,11 @@ from perceivo.validator._orchestration import validate_orchestration
 _FIXTURE = (
     Path(__file__).resolve().parents[1]
     / "fixtures"
-    / "orchestration_classifier_router_invoke_reverse.json"
+    / "orchestration_classifier_router_members.json"
 )
 _REVERSE = "INVOKE reverse artifact mismatch: target returns 'text', source expects 'json'"
 _BRANCH = "- port_name: {}\n  artifact_type_input: {}\n"
+_BRANCHES = ("rag", "plain")
 
 
 def _load() -> dict[str, Any]:
@@ -53,11 +58,11 @@ def _router_fsm(router: dict[str, Any]) -> dict[str, Any]:
 
 
 def _with_branch_input(fixture: dict[str, Any], artifact_type: str) -> dict[str, Any]:
-    """The fix under test: the branch ports declare ``artifact_type_input`` in the manifest."""
+    """Set what the state (branch) ports declare as ``artifact_type_input`` in the manifest."""
     fixture = copy.deepcopy(fixture)
     fsm = _router_fsm(fixture["router"])
-    for branch in ("branch_1", "branch_2"):
-        before = _BRANCH.format(branch, "json")
+    for branch in _BRANCHES:
+        before = _BRANCH.format(branch, "text")
         assert fsm["manifest_yaml"].count(before) == 1
         fsm["manifest_yaml"] = fsm["manifest_yaml"].replace(
             before, _BRANCH.format(branch, artifact_type)
@@ -88,33 +93,51 @@ def _errors(report) -> list[str]:
     return [c.message for c in report.checks if c.severity == "error"]
 
 
-# -- the v4 router, as the platform validates it --------------------------------
+def _other_errors(report) -> list[str]:
+    """Every error that is not an orchestration artifact finding: component errors included."""
+    return [
+        f"{c.id}: {c.message}"
+        for c in report.checks
+        if c.severity == "error" and not c.id.startswith("ORCH-ARTIFACT-")
+    ]
+
+
+# -- the router, as the platform validates it ------------------------------------
+
+
+def _pre_fix() -> dict[str, Any]:
+    """The v4 router's state ports: they expect ``json`` back from members returning ``text``."""
+    return _with_branch_input(_load(), "json")
 
 
 def test_pre_fix_router_is_rejected_with_the_platform_message(tmp_path):
-    report = validate_orchestration(str(_project(_load(), tmp_path, members=True)))
+    report = validate_orchestration(str(_project(_pre_fix(), tmp_path, members=True)))
 
     assert not report.valid
     errors = _errors(report)
     assert len(errors) == 2, errors  # one per branch
     assert all(e.endswith(_REVERSE) for e in errors), errors
     assert all(c.title == "Artifact type mismatch" for c in report.checks if c.severity == "error")
+    assert _other_errors(report) == []
 
 
 def test_post_fix_router_is_accepted(tmp_path):
     fixture = _with_branch_input(_load(), "text")
+    assert fixture == _load()  # the seed already carries the fix
 
     report = validate_orchestration(str(_project(fixture, tmp_path, members=True)))
 
     assert report.valid, _errors(report)
+    assert _other_errors(report) == []
     assert not [c for c in report.checks if "UNVERIFIED" in c.id]
 
 
 def test_unresolved_members_warn_instead_of_inventing_a_verdict(tmp_path):
     """Without its members the branch nodes' ports are unknown, not artifact-free."""
-    report = validate_orchestration(str(_project(_load(), tmp_path, members=False)))
+    report = validate_orchestration(str(_project(_pre_fix(), tmp_path, members=False)))
 
     assert report.valid, _errors(report)
+    assert _other_errors(report) == []
     warnings = [c for c in report.checks if "ORCH-ARTIFACT-UNVERIFIED" in c.id]
     assert len(warnings) == 2
     assert all(c.severity == "warning" for c in warnings)

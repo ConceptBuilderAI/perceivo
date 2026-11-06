@@ -18,8 +18,8 @@ component declares.
 Ports on nested-orchestration nodes are skipped: the platform resolves those
 against the child orchestration's own port rows.
 
-**A START or END carries exactly its two ports.** The platform refuses any
-other shape when it creates the component; :func:`reject_terminal_port_shape`
+**A START or END carries exactly its two ports.** The platform's port budget
+(``ORCHESTRATION_PORT_RULES``) refuses any other shape; :func:`reject_terminal_port_shape`
 raises the platform's message before upload, followed by every port the
 component carries as bundled.
 """
@@ -30,7 +30,7 @@ from typing import Any
 
 from perceivo._bundle.component import BundleConfigError
 from perceivo._bundle.schema import ComponentExportData, PortExportData, PortRefExportData
-from perceivo.validator._create_ports import create_refusal
+from perceivo.validator._port_rules import budget_findings
 
 #: The categories whose create-time rule this module checks before upload, and
 #: the two port types each must carry.
@@ -46,7 +46,7 @@ class TerminalPortShapeError(BundleConfigError):
 
     def __init__(self, name: str, finding: str, ports: str) -> None:
         self.finding = finding
-        super().__init__(f"Component {name!r}: {finding}. Its ports: {ports}.")
+        super().__init__(f"Component {name!r}: {finding.rstrip('.')}. Its ports: {ports}.")
 
 
 def _source(port: PortExportData, pinned: bool, manifest_ports: list[PortExportData] | None) -> str:
@@ -164,7 +164,22 @@ def reject_terminal_port_shape(
         category = component.category.upper()
         if category not in _TERMINAL_TYPES:
             continue
-        refusal = create_refusal(category, [{"port_type": p.port_type} for p in component.ports])
-        if refusal is not None:
+        findings = budget_findings(category, [{"port_type": p.port_type} for p in component.ports])
+        findings += _port_type_case_findings(category, component.ports)
+        if findings:
             listed = _port_list(component.ports, ref in pinned_refs, manifest_ports.get(ref))
-            raise TerminalPortShapeError(component.name, refusal.message, listed)
+            raise TerminalPortShapeError(component.name, findings[0], listed)
+
+
+def _port_type_case_findings(category: str, ports: list[PortExportData]) -> list[str]:
+    """A terminal port type in another case: the platform's create step counts it as absent.
+
+    The budget above counts in any case, so a shape that is right only once lower-cased
+    reaches this. 1.0.0 refused it here, and the create step matches lower case only.
+    """
+    return [
+        f"{category} port {p.key!r} has port type {p.port_type!r}; port types are lower case, "
+        f"so write {str(p.port_type).lower()!r}."
+        for p in ports
+        if str(p.port_type) != str(p.port_type).lower()
+    ]

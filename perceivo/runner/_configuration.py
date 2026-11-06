@@ -6,8 +6,14 @@ import logging
 from typing import Any
 
 from ..local.context import LocalExtensionManager
+from ..types.errors import ConfigurationError
 from .loader import load_manifest
 from .types import NodeShell
+
+
+class NodeConfigError(ConfigurationError, ValueError):
+    """A node's or component's configured values are not a mapping."""
+
 
 logger = logging.getLogger("perceivo.runner.config")
 
@@ -16,6 +22,9 @@ logger = logging.getLogger("perceivo.runner.config")
 RECOGNISED_CONFIG_KEYS = frozenset(
     {"input_parameters", "secret_bindings", "forward_input_to_states"}
 )
+
+# Read by the executor for a graph node's model bundle, so it is not an ignored key.
+EXECUTOR_CONFIG_KEYS = frozenset({"model_path"})
 
 # Mainflow hop keys: consumed by the graph compiler before the runner sees the
 # node, so they are recognised here but not read.
@@ -99,10 +108,13 @@ def configure_ext_from_shell(
 
         node_config = getattr(shell, "config", {}) or {}
         if not isinstance(node_config, dict):
-            raise ValueError(f"Node config for {shell.name} must be a mapping")
+            raise NodeConfigError(f"Node config for {shell.name} must be a mapping")
         # Each token is kept before the next merge runs, so a failure in a later
         # step still resets what an earlier one set.
-        token = _merge_configured_values(ext, node_config)
+        component_config = getattr(shell, "component_config", {}) or {}
+        if not isinstance(component_config, dict):
+            raise NodeConfigError(f"Component config for {shell.name} must be a mapping")
+        token = _merge_configured_values(ext, node_config, component_config)
         if env_token is None:
             env_token = token
         token = _merge_secret_bindings(ext, node_config)
@@ -159,7 +171,10 @@ HOSTED_CONFIG_KEYS = frozenset(
     }
 )
 
-PLATFORM_CONFIG_KEYS = BUILDER_CONFIG_KEYS | HOSTED_CONFIG_KEYS
+# A REVIEW node's overrides, read by ``_review``, not here.
+REVIEW_CONFIG_KEYS = frozenset({"review_mode", "pause_timeout_minutes", "review_assignment"})
+
+PLATFORM_CONFIG_KEYS = BUILDER_CONFIG_KEYS | HOSTED_CONFIG_KEYS | REVIEW_CONFIG_KEYS
 
 
 def _warn_unrecognised_config_keys(node_config: dict[str, Any]) -> None:
@@ -186,7 +201,12 @@ def _warn_unrecognised_config_keys(node_config: dict[str, Any]) -> None:
     This warns rather than raises, because ``config`` may carry keys for another
     reader.
     """
-    known = RECOGNISED_CONFIG_KEYS | MAINFLOW_HOP_CONFIG_KEYS | PLATFORM_CONFIG_KEYS
+    known = (
+        RECOGNISED_CONFIG_KEYS
+        | EXECUTOR_CONFIG_KEYS
+        | MAINFLOW_HOP_CONFIG_KEYS
+        | PLATFORM_CONFIG_KEYS
+    )
     ignored = sorted(str(k) for k in node_config if k not in known)
     if not ignored:
         return
@@ -202,11 +222,20 @@ def _warn_unrecognised_config_keys(node_config: dict[str, Any]) -> None:
     )
 
 
-def _merge_configured_values(ext: LocalExtensionManager, node_config: dict[str, Any]) -> Any | None:
-    """Overlay ``input_parameters.values`` onto the node env; the token, or ``None`` if unset."""
+def _merge_configured_values(
+    ext: LocalExtensionManager,
+    node_config: dict[str, Any],
+    component_config: dict[str, Any] | None = None,
+) -> Any | None:
+    """Overlay ``input_parameters.values`` onto the node env; the token, or ``None`` if unset.
+
+    A platform template node carries its parameter values on
+    ``component_config.input_parameters.values``; those are the defaults, and the
+    node's own ``config.input_parameters.values`` override them key by key.
+    """
     _warn_unrecognised_config_keys(node_config)
-    parameter_config = node_config.get("input_parameters") or {}
-    configured_values = dict(parameter_config.get("values") or {})
+    configured_values = _parameter_values((component_config or {}).get("input_parameters"))
+    configured_values.update(_parameter_values(node_config.get("input_parameters")))
     # The hosted service exposes this node flag to FSM scripts as a parameter,
     # where the shipped sequential-executor template reads it with
     # perceivo.params.get.
@@ -223,16 +252,35 @@ def _merge_configured_values(ext: LocalExtensionManager, node_config: dict[str, 
     )
 
 
+def _parameter_values(parameter_config: Any) -> dict[str, Any]:
+    """An ``input_parameters`` block's ``values`` as a fresh dict (empty when unset)."""
+    if not isinstance(parameter_config, dict):
+        return {}
+    return dict(parameter_config.get("values") or {})
+
+
+def _null_slot_names(secret_config: dict[str, Any]) -> list[str]:
+    """Aliases a node declares or lists with no bound id."""
+    from .._bundle._local_secrets import _declared_names
+
+    bindings = secret_config.get("bindings") or {}
+    return [name for name in _declared_names(secret_config) if not bindings.get(name)]
+
+
 def _merge_secret_bindings(ext: LocalExtensionManager, node_config: dict[str, Any]) -> Any | None:
     """Overlay non-null ``secret_bindings`` onto the node aliases; the token, or ``None``."""
     secret_config = node_config.get("secret_bindings") or {}
     # Drop null bindings: a portable bundle declares unbound slots as null, which
-    # must not overwrite the manifest's local aliases.
-    configured_aliases = {
-        name: bound_id
-        for name, bound_id in (secret_config.get("bindings") or {}).items()
-        if bound_id
-    }
+    # must not overwrite the manifest's local aliases. A null slot whose name the
+    # local secrets source holds is bound by that name instead, as the platform's
+    # seed walker binds it to the org secret of that name.
+    bindings = secret_config.get("bindings") or {}
+    configured_aliases = {name: bound_id for name, bound_id in bindings.items() if bound_id}
+    has_local = getattr(ext, "has_local_secret", None)
+    if has_local is not None:
+        for name in _null_slot_names(secret_config):
+            if name not in configured_aliases and has_local(name):
+                configured_aliases[name] = name
     if not configured_aliases:
         return None
     secret_info = ext.get_node_secret_info()

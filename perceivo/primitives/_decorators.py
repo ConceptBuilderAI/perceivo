@@ -15,6 +15,7 @@ Usage::
     async def my_agent(input: AgentInput) -> AgentOutput:
         return AgentOutput(
             artifact=Artifact(type="text", data="hello"),
+            conversation_log="said hello",  # required on every return; "" is valid
         )
 
     # Optional warmup hook:

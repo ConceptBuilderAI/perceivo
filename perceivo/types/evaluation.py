@@ -197,7 +197,9 @@ class OnlineEvaluationInput(BaseModel):
     In the orchestration context it calls
     ``EvaluatorComponent.online_evaluation()`` with every field.
     ``model_stats``, ``config`` and ``family_config`` are empty dicts there, and
-    of the statistics only ``billing_usage`` carries data.
+    none of the four statistics (``resource_stats``, ``orchestration_stats``,
+    ``review_stats`` and ``billing_usage``) is currently supplied by the
+    platform.
     """
 
     current_traffic_plan: dict[str, Any] = Field(
@@ -238,10 +240,7 @@ class OnlineEvaluationInput(BaseModel):
     )
     billing_usage: dict[str, Any] | None = Field(
         default=None,
-        description=(
-            "The organization's orchestration usage over the last 24 hours "
-            "(orchestration context only; None when the read fails)"
-        ),
+        description="Not currently supplied by the platform; always None",
     )
 
 

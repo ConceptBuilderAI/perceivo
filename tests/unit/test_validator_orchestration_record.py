@@ -40,7 +40,7 @@ def _recorded(
     taken over it; *named* False drops the node's ``manifest``, so the one
     beside the script is the manifest export reads.
     """
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path, out_hop=False)
     script, manifest = project / "agent.py", project / "agent.yaml"
     if crlf:
         manifest.write_bytes(manifest.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))

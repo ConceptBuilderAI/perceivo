@@ -44,12 +44,6 @@ from perceivo._internal.signing._credentials import (
     _validate_key_id,
     resolve_signing_credentials,
 )
-from perceivo._internal.signing._secret import (
-    # Aliased so ``signer._secret_bytes`` resolves: ``_constants`` cites it under
-    # exactly that path. It is unused here because its callers are ``_verify``
-    # and ``_credentials``.
-    secret_to_key_bytes as _secret_bytes,  # noqa: F401 - re-export for a documented citation
-)
 from perceivo._internal.signing._verify import (
     compute_signature,
     verify_signature,
@@ -197,7 +191,7 @@ def sign_request(
     Args:
         method: Uppercase HTTP method, exactly as it will be sent.
         target: Origin-form request target including any query string, e.g.
-            ``/api/v1/orchestrations?limit=10``.
+            ``/v1/orchestrations?limit=10``.
         body: The exact bytes that will be sent, or ``None`` for no body.
         content_type: The ``Content-Type`` header **verbatim**, or ``None`` if the
             request carries none. Required — there is no default, because the
@@ -213,7 +207,7 @@ def sign_request(
             form before it is signed and sent.
         secret: The signing secret, disclosed once at key creation. Pass the
             disclosure verbatim — 64 lowercase hex characters, which
-            :func:`_secret_bytes` decodes to the 32 bytes the server keys on. Pass
+            :func:`secret_to_key_bytes` decodes to the 32 bytes the server keys on. Pass
             ``bytes`` only if you hold the key material itself.
         audience: The deployment's configured audience, e.g.
             ``perceivo-api-prod``. Required, and never derived from a URL or a

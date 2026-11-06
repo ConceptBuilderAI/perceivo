@@ -175,7 +175,7 @@ def _fsm_platform_bundle() -> dict[str, Any]:
 
 
 def _agent_platform_bundle() -> dict[str, Any]:
-    """START -> AGENT -> END, every OUT port typed ``out``: nothing is synthesized."""
+    """START -> AGENT -> END, the AGENT declaring only ``input`` and handing on by config."""
     return {
         "export_version": "1.0",
         "export_type": "orchestration",
@@ -186,16 +186,19 @@ def _agent_platform_bundle() -> dict[str, Any]:
                 "START",
                 [_port("trigger", "IN", "external_in"), _port("output", "OUT", "out")],
             ),
-            "c_agent": _component(
-                "Agent", "AGENT", [_port("input", "IN", "in"), _port("output", "OUT", "out")]
-            ),
+            "c_agent": _component("Agent", "AGENT", [_port("input", "IN", "in")]),
             "c_end": _component(
                 "End", "END", [_port("input", "IN", "in"), _port("result", "OUT", "external_out")]
             ),
         },
         "nodes": [
             {"local_id": "node_0", "name": "START", "component_ref": "c_start", "config": {}},
-            {"local_id": "node_1", "name": "Agent", "component_ref": "c_agent", "config": {}},
+            {
+                "local_id": "node_1",
+                "name": "Agent",
+                "component_ref": "c_agent",
+                "config": {"mainflow_target_node_ref": "node_2"},
+            },
             {"local_id": "node_2", "name": "END", "component_ref": "c_end", "config": {}},
         ],
         "ports": [
@@ -210,11 +213,6 @@ def _agent_platform_bundle() -> dict[str, Any]:
                 "component_port_direction": "OUT",
             },
             {"node_ref": "node_1", "component_port_key": "input", "component_port_direction": "IN"},
-            {
-                "node_ref": "node_1",
-                "component_port_key": "output",
-                "component_port_direction": "OUT",
-            },
             {"node_ref": "node_2", "component_port_key": "input", "component_port_direction": "IN"},
             {
                 "node_ref": "node_2",
@@ -224,7 +222,6 @@ def _agent_platform_bundle() -> dict[str, Any]:
         ],
         "edges": [
             {"source_port_index": 1, "target_port_index": 2, "edge_kind": "MAINFLOW"},
-            {"source_port_index": 3, "target_port_index": 4, "edge_kind": "MAINFLOW"},
         ],
     }
 
@@ -416,10 +413,10 @@ def test_mainflow_edge_into_a_synthesized_target_keeps_the_hop(
 
 
 def test_agent_shapes_that_already_resolved_are_unchanged(tmp_path: Path) -> None:
-    """An AGENT chain, whose mainflow was already translated, exports identically.
+    """An AGENT chain handing on by config exports identically.
 
-    This is the simple-chatgpt-agent shape: every OUT port is typed ``out``, so
-    no port is synthesized and no branch added here can run.
+    This is the simple-chatgpt-agent shape: the reader synthesizes the AGENT's
+    Pass-through out and the writer folds it back into config.
     """
     first = _round_trip(tmp_path, _agent_platform_bundle())
     second = _round_trip(tmp_path / "again", first)

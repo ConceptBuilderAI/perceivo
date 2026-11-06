@@ -8,7 +8,7 @@ tags:
 input_ports:
   - port_name: input
     port_type: in
-    artifact_type_input: text
+    artifact_type_input: optional(text)
     artifact_type_output: text
     request_data:
       profession:
@@ -33,27 +33,7 @@ input_ports:
       tokens_out:
         type: integer
         description: Completion tokens the call used.
-output_ports:
-- port_name: output
-  port_type: out
-  artifact_type_input: text
-  artifact_type_output: text
-  response_data:
-    answer:
-      type: string
-      description: The expert's reply.
-    model:
-      type: string
-      description: The model that wrote the reply.
-    provider:
-      type: string
-      description: The model provider (openai).
-    tokens_in:
-      type: integer
-      description: Prompt tokens the call used.
-    tokens_out:
-      type: integer
-      description: Completion tokens the call used.
+output_ports: []
 input_parameters: []
 required_secrets:
   - name: OPENAI_API_KEY

@@ -6,9 +6,11 @@ unknown, not absent: field coverage on such an edge is a warning, never an
 error. The resolved end is still checked in full, so a schema there that is not
 a field mapping is an error, as the platform reports it on every edge.
 
-The fixture is the Conditional Router of
-``test_validator_invoke_reverse_artifact``; its branch slots here require an
-``answer`` response field that neither member's END declares.
+The fixture is the classifier router of
+``test_validator_invoke_reverse_artifact`` (the platform's current seed, whose
+components pass the current component validator); its state (branch) slots here
+require an ``answer`` response field that neither member's END declares, so the
+contract finding is the only error.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from perceivo.validator._orchestration import validate_orchestration
 _FIXTURE = (
     Path(__file__).resolve().parents[1]
     / "fixtures"
-    / "orchestration_classifier_router_invoke_reverse.json"
+    / "orchestration_classifier_router_members.json"
 )
 _MISSING = (
     "Required field 'answer' in source response_data_schema is not provided by target "
@@ -40,7 +42,7 @@ _REQUIRES_ANSWER: dict[str, Any] = {"answer": {"type": "string", "required": Tru
 def _fixture(branch_schema: Any) -> dict[str, Any]:
     fixture: dict[str, Any] = json.loads(_FIXTURE.read_text(encoding="utf-8"))
     (fsm,) = [c for c in fixture["router"]["components"].values() if c["category"] == "FSM"]
-    branches = [p for p in fsm["ports"] if p["key"] in ("branch_1", "branch_2")]
+    branches = [p for p in fsm["ports"] if p["key"] in ("rag", "plain")]
     assert len(branches) == 2
     for port in branches:
         port["response_data_schema"] = copy.deepcopy(branch_schema)
@@ -63,6 +65,15 @@ def _project(tmp_path: Path, *, members: bool, branch_schema: Any = _REQUIRES_AN
     return path
 
 
+def _other_errors(report) -> list[str]:
+    """Every error that is not an orchestration contract finding: component errors included."""
+    return [
+        f"{c.id}: {c.message}"
+        for c in report.checks
+        if c.severity == "error" and not c.id.startswith("ORCH-CONTRACT-")
+    ]
+
+
 def test_unresolved_members_warn_instead_of_failing_the_contract(tmp_path):
     report = validate_orchestration(str(_project(tmp_path, members=False)))
 
@@ -71,8 +82,9 @@ def test_unresolved_members_warn_instead_of_failing_the_contract(tmp_path):
     assert [(c.severity, c.title) for c in warnings] == [
         ("warning", "Port contract not verifiable"),
     ] * 2
-    assert sorted(c.message.split("'")[1] for c in warnings) == ["node_4", "node_6"]
+    assert sorted(c.message.split("'")[1] for c in warnings) == ["node_plain", "node_rag"]
     assert report.valid
+    assert _other_errors(report) == []
 
 
 def test_resolved_members_still_fail_a_missing_required_field(tmp_path):
@@ -81,6 +93,7 @@ def test_resolved_members_still_fail_a_missing_required_field(tmp_path):
     contract = [c for c in report.checks if c.id.startswith("ORCH-CONTRACT")]
     assert [(c.severity, c.message) for c in contract] == [("error", _MISSING)] * 2
     assert not report.valid
+    assert _other_errors(report) == []
 
 
 def test_unresolved_members_still_fail_a_malformed_schema_on_the_resolved_end(tmp_path):
@@ -96,3 +109,4 @@ def test_unresolved_members_still_fail_a_malformed_schema_on_the_resolved_end(tm
         )
     ] * 2
     assert not report.valid
+    assert _other_errors(report) == []

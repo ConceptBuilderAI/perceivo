@@ -82,8 +82,9 @@ def test_fsm_optional_input_read_guarded_is_clean():
 
 
 def test_layer_is_not_checked_as_fsm():
-    """LAYER is not an orchestration type any more; the FSM rules do not run."""
+    """LAYER was removed with no alias, so the FSM rules do not run for it."""
     assert _ids(_FSM_UNGUARDED, "LAYER", _OPT_IN_FSM) == []
+    assert [i for i, _ in _ids(_FSM_UNGUARDED, "FSM", _OPT_IN_FSM)] == ["VAL-CONTRACT-OPTIONAL-001"]
 
 
 _START_FORWARD = """
@@ -127,6 +128,7 @@ def f(input):
     return perceivo.primitives.AgentOutput(
         response_data={"answer": 1},
         artifact=perceivo.primitives.Artifact(type=perceivo.primitives.ArtifactType.JSON, data={}),
+        conversation_log="",
     )
 """
 
@@ -134,16 +136,21 @@ _EMIT_NONE = """
 import perceivo
 @perceivo.agent
 def f(input):
-    return perceivo.primitives.AgentOutput(response_data={"answer": 1})
+    return perceivo.primitives.AgentOutput(response_data={"answer": 1}, conversation_log="")
 """
 
 
 def _agent_out(out_type: str) -> dict:
+    """A Pass-through AGENT declares the artifact it hands on on its single in port."""
     return {
         "input_ports": [
-            {"port_name": "in", "request_data": {}, "response_data": {"answer": "string"}}
+            {
+                "port_name": "in",
+                "request_data": {},
+                "response_data": {"answer": "string"},
+                "artifact_type_output": out_type,
+            }
         ],
-        "output_ports": [{"port_name": "out", "artifact_type_output": out_type}],
     }
 
 
@@ -175,7 +182,7 @@ import perceivo
 def f(input):
     rd = dict(input.request_data)
     rd.update(x=1)
-    return perceivo.primitives.AgentOutput(response_data=rd)
+    return perceivo.primitives.AgentOutput(response_data=rd, conversation_log="")
 """
 
 _PARTIAL_SPREAD = """
@@ -183,7 +190,7 @@ import perceivo
 @perceivo.agent
 def f(input):
     other = {"a": 1}
-    return perceivo.primitives.AgentOutput(response_data={**other, "answer": 1})
+    return perceivo.primitives.AgentOutput(response_data={**other, "answer": 1}, conversation_log="")
 """
 
 _PLAIN_IN = {
@@ -216,7 +223,7 @@ import perceivo
 @perceivo.agent
 def f(input):
     request_data = input.request_data
-    return perceivo.primitives.AgentOutput(response_data={**request_data, "answer": 1})
+    return perceivo.primitives.AgentOutput(response_data={**request_data, "answer": 1}, conversation_log="")
 """
 
 _PASSTHROUGH_DROP = """
@@ -225,7 +232,7 @@ import perceivo
 def f(input):
     rd = dict(input.request_data)
     rd.pop("secret", None)
-    return perceivo.primitives.AgentOutput(response_data={**rd, "answer": 1})
+    return perceivo.primitives.AgentOutput(response_data={**rd, "answer": 1}, conversation_log="")
 """
 
 
@@ -283,7 +290,7 @@ import perceivo
 @perceivo.agent
 def f(input):
     k = input.parameters.get("k")
-    return perceivo.primitives.AgentOutput(response_data={k: 1})
+    return perceivo.primitives.AgentOutput(response_data={k: 1}, conversation_log="")
 """
 
 

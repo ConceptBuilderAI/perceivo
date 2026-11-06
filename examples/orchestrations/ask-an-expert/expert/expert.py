@@ -51,7 +51,8 @@ async def expert(input: AgentInput) -> AgentOutput:
     result = await ask_chatgpt(api_key, system_prompt, question)
     perceivo.log.info("Expert answered", model=result["model"], tokens_out=result["tokens_out"])
 
-    # 4. Return two things: the reply as response data, and an entry for the conversation log.
+    # 4. Return three things: the answer as the artifact, facts about it as response data,
+    #    and an entry for the conversation log.
     return AgentOutput(
         artifact=Artifact(type=ArtifactType.TEXT, data=result["answer"]),
         response_data={

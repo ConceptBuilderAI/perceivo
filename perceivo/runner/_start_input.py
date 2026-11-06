@@ -8,9 +8,14 @@ manifest parser reads one: a field is required unless its string form carries
 empty mapping, list or string, 0 or false); either may be one port or a list,
 and the first mapping port in it is the one checked. When there is no such port
 or it declares no fields, the manifest's top-level ``request_data_schema`` is the
-declaration. A port value that is neither falsy nor iterable, such as a non-zero
-number, true or a date, declares nothing, whatever ``request_data_schema`` holds.
-A START that declares no fields accepts anything.
+declaration. When that is empty too, the first mapping entry of ``input_ports``
+whose ``port_type`` is ``external_in`` is read: it is the form the seeds and the
+builder write, and the platform reaches the same declaration through that port's
+``component_ports`` record (``_resolve_start_contract``: script, then
+component_ports, then declarations). A port value that is neither falsy nor
+iterable, such as a non-zero number, true or a date, declares nothing, whatever
+``request_data_schema`` or ``input_ports`` holds. A START that declares no fields
+accepts anything.
 
 The platform does not enforce this declaration when a run starts, so the local
 runner is stricter by design: a key the START does not declare, or a required
@@ -47,6 +52,19 @@ def _first_port_request_data(manifest: Mapping[str, Any]) -> Any:
     return first.get("request_data") if first is not None else None
 
 
+def _typed_external_in_request_data(manifest: Mapping[str, Any]) -> Any:
+    """``request_data`` of the first ``input_ports`` entry typed ``external_in``."""
+    ports = manifest.get("input_ports") or []
+    if isinstance(ports, Mapping):
+        ports = [ports]
+    if not isinstance(ports, Iterable) or isinstance(ports, (str, bytes)):
+        return None
+    for port in ports:
+        if isinstance(port, Mapping) and str(port.get("port_type", "")).lower() == "external_in":
+            return port.get("request_data")
+    return None
+
+
 def _declaration(shell: NodeShell) -> tuple[dict[str, Any], str]:
     if not shell.manifest_path:
         return {}, ""
@@ -60,7 +78,13 @@ def _declaration(shell: NodeShell) -> tuple[dict[str, Any], str]:
         return fields, f"{key}.request_data"
     # The platform falls back to the component-level schema whenever the parsed
     # port fields are empty, so a port that declares nothing does not hide it.
-    return parse_data_fields(manifest.get("request_data_schema")), "request_data_schema"
+    fields = parse_data_fields(manifest.get("request_data_schema"))
+    if fields:
+        return fields, "request_data_schema"
+    return (
+        parse_data_fields(_typed_external_in_request_data(manifest)),
+        "input_ports[external_in].request_data",
+    )
 
 
 def declared_fields(shell: NodeShell) -> dict[str, Any]:

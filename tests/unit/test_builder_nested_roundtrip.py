@@ -78,7 +78,7 @@ def test_load_keeps_config_project_ports_and_extras(tmp_path):
     assert start_port["port_type"] == "out"
     assert start_port["response_data_schema"] == {"prompt": {"type": "string"}}
     # a node the file gives no ports keeps its type defaults
-    assert [p["name"] for p in orch.nodes["x"].ports] == ["input", "output"]
+    assert [p["name"] for p in orch.nodes["x"].ports] == ["input"]
     assert orch._port_registry["p1"] == "n"
     assert orch.edges[0].extra == {"label": "go"}
     assert orch.extra == {

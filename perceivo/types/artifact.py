@@ -21,6 +21,7 @@ class ArtifactType(str, Enum):
     TEXT = "text"
     JSON = "json"
     FILE = "file"
+    ARRAY = "array"
 
 
 @dataclass
@@ -33,11 +34,12 @@ class Artifact:
     an artifact for its successor.
 
     Attributes:
-        type: The type of artifact (text, json, file, or none).
+        type: The type of artifact (text, json, file, array, or none).
         data: The artifact's data payload. Type depends on artifact type:
             - TEXT: str
             - JSON: dict or list
             - FILE: bytes or str (URL/path)
+            - ARRAY: list
             - NONE: None
         mime_type: MIME type for the data (default: "text/plain").
         file_name: Optional filename when type is FILE.

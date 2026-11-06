@@ -22,7 +22,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: json\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: json\n  artifact_type_output: json\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\n",
+      "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: none\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: none\n  artifact_type_output: none\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\n",
       "name": "CONDITIONAL ROUTER - END (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -31,21 +31,24 @@
           "artifact_output_schema": null,
           "artifact_type_constraint": null,
           "artifact_type_input": "json",
-          "artifact_type_output": "json",
+          "artifact_type_output": "none",
           "artifact_types": null,
           "base_schema": null,
           "contract": {
             "properties": {
-              "Refute": {
+              "branch_response": {
+                "type": "object"
+              },
+              "match_reason": {
                 "type": "string"
               },
-              "Support": {
+              "routed_to": {
                 "type": "string"
               }
             },
             "required": [
-              "Support",
-              "Refute"
+              "match_reason",
+              "routed_to"
             ],
             "type": "object"
           },
@@ -57,11 +60,15 @@
           "post_tool_contract": null,
           "request_data_schema": null,
           "response_data_schema": {
-            "Refute": {
+            "branch_response": {
+              "required": false,
+              "type": "object"
+            },
+            "match_reason": {
               "required": true,
               "type": "string"
             },
-            "Support": {
+            "routed_to": {
               "required": true,
               "type": "string"
             }
@@ -73,22 +80,25 @@
           "artifact_input_schema": null,
           "artifact_output_schema": null,
           "artifact_type_constraint": null,
-          "artifact_type_input": "json",
-          "artifact_type_output": "json",
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
           "artifact_types": null,
           "base_schema": null,
           "contract": {
             "properties": {
-              "Refute": {
+              "branch_response": {
+                "type": "object"
+              },
+              "match_reason": {
                 "type": "string"
               },
-              "Support": {
+              "routed_to": {
                 "type": "string"
               }
             },
             "required": [
-              "Support",
-              "Refute"
+              "match_reason",
+              "routed_to"
             ],
             "type": "object"
           },
@@ -100,11 +110,15 @@
           "post_tool_contract": null,
           "request_data_schema": null,
           "response_data_schema": {
-            "Refute": {
+            "branch_response": {
+              "required": false,
+              "type": "object"
+            },
+            "match_reason": {
               "required": true,
               "type": "string"
             },
-            "Support": {
+            "routed_to": {
               "required": true,
               "type": "string"
             }
@@ -142,7 +156,7 @@
             },
             {
               "default": "",
-              "description": "Port name to invoke when no conditions match.",
+              "description": "Port name to invoke when no conditions match. Empty fails closed.",
               "label": "Default Branch",
               "name": "default_branch",
               "type": "text"
@@ -171,7 +185,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: fsm\nname: Conditional Router\ndescription: >\n  Control-flow FSM. Delegates the routing decision to its policy, then invokes\n  exactly one branch slot and republishes that branch's response_data.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    # The generic start forwards whatever artifact the caller supplied, which may\n    # be nothing, so its output port declares `optional(json)` and this input has\n    # to accept the same. The script holds the inbound artifact in a guarded local\n    # so the declaration is true (VAL-CONTRACT-OPTIONAL-001). Mainflow continuity\n    # IS contract-validated: it is synthesized from `mainflow_target_node_ref`\n    # rather than stored in `spec.edges`, but the gate sees it either way.\n    artifact_type_input: optional(json)\n    artifact_type_output: json\n    response_data:\n      routed_to: string - The branch port name the policy selected.\n      match_reason: string - Human-readable reason that branch matched.\n      branch_response: object (optional) - response_data returned by the invoked branch.\n\nstate_ports:\n  - port_name: branch_1\n    artifact_type_input: json\n    artifact_type_output: json\n  - port_name: branch_2\n    artifact_type_input: json\n    artifact_type_output: json\n\npolicy_ports:\n  - port_name: policy\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      next_state: string - The branch port name to route to.\n      match_reason: string - Human-readable reason the branch matched.\n\ninput_parameters:\n  - name: branches\n    type: text_long\n    label: Branch Conditions\n    default: \"[]\"\n    description: >\n      JSON array of routing rules. Each entry is\n      {\"port_name\", \"field\", \"operator\", \"value\"} and the first match wins.\n  - name: default_branch\n    type: text\n    label: Default Branch\n    default: branch_1\n    description: Branch port to use when no condition matches.\n",
+      "manifest_yaml": "extension_type: fsm\nname: Conditional Router\ndescription: >\n  Control-flow FSM. Delegates the routing decision to its policy, then invokes\n  exactly one branch slot and republishes that branch's response_data.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    # The generic start forwards whatever artifact the caller supplied, which may\n    # be nothing, so its output port declares `optional(json)` and this input has\n    # to accept the same. The script holds the inbound artifact in a guarded local\n    # so the declaration is true (VAL-CONTRACT-OPTIONAL-001). Mainflow continuity\n    # IS contract-validated: it is synthesized from `mainflow_target_node_ref`\n    # rather than stored in `spec.edges`, but the gate sees it either way.\n    artifact_type_input: optional(json)\n    artifact_type_output: json\n    # The whole request_data (or, when it is empty, the inbound JSON artifact's\n    # data) is forwarded unmodified to the chosen branch and, as `data`, to the\n    # policy. The router reads no key of it itself.\n    request_data_passthrough: true\n    request_data_passthrough_reason: >\n      The router forwards the caller's payload unchanged to whichever branch the\n      policy selects.\n    request_data_contract: dynamic\n    request_data_contract_reason: >-\n      The whole payload is also sent to the policy as `data`, which tests it\n      against the field paths named in the instance's `branches` rules, so the\n      keys consumed are chosen by instance configuration.\n    response_data:\n      routed_to: string - The branch port name the policy selected.\n      match_reason: string - Human-readable reason that branch matched.\n      branch_response: object (optional) - response_data returned by the invoked branch.\n\n# The branch to invoke is the policy's `next_state`, one of the slots named in\n# the instance's `branches` rules (or `default_branch`), so state ports are\n# invoked by a non-literal name.\nstate_ports_dispatch: dynamic\nstate_ports_dispatch_reason: >\n  The invoked branch slot is chosen at run time by the policy from the\n  instance-configured `branches` rules and `default_branch`.\n\nstate_ports:\n  - port_name: branch_1\n    artifact_type_input: json\n    artifact_type_output: json\n  - port_name: branch_2\n    artifact_type_input: json\n    artifact_type_output: json\n\npolicy_ports:\n  - port_name: policy\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      data: object - The payload the branch conditions are tested against.\n      branches: array - Ordered field/operator/value rules from the `branches` parameter.\n      default_branch: string - Branch to use when nothing matches (\"\" fails closed).\n    response_data:\n      next_state: string - The branch port name to route to.\n      match_reason: string - Human-readable reason the branch matched.\n\ninput_parameters:\n  - name: branches\n    type: text_long\n    label: Branch Conditions\n    default: \"[]\"\n    description: >\n      JSON array of routing rules. Each entry is\n      {\"port_name\", \"field\", \"operator\", \"value\"} and the first match wins.\n  - name: default_branch\n    type: text\n    label: Default Branch\n    default: \"\"\n    description: >\n      Branch port to use when no condition matches. Empty (the default) fails\n      closed: the run errors instead of falling through to a branch.\n",
       "name": "CONDITIONAL ROUTER - FSM (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -179,7 +193,7 @@
           "artifact_input_schema": null,
           "artifact_output_schema": null,
           "artifact_type_constraint": null,
-          "artifact_type_input": "json",
+          "artifact_type_input": "optional(json)",
           "artifact_type_output": "json",
           "artifact_types": [
             "json"
@@ -271,7 +285,20 @@
           "multi_artifact": false,
           "port_type": "policy",
           "post_tool_contract": null,
-          "request_data_schema": null,
+          "request_data_schema": {
+            "branches": {
+              "required": true,
+              "type": "array"
+            },
+            "data": {
+              "required": true,
+              "type": "object"
+            },
+            "default_branch": {
+              "required": true,
+              "type": "string"
+            }
+          },
           "response_data_schema": {
             "match_reason": {
               "required": true,
@@ -287,7 +314,7 @@
       ],
       "prebuilt_asset_id": null,
       "requires_gpu": false,
-      "script": "import perceivo\nimport json as _json\n\n\n@perceivo.fsm\nasync def conditional_router_prebuilt(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    # Read branch configuration from input parameters\n    branches_raw = perceivo.params.get(\"branches\", \"[]\")\n    if isinstance(branches_raw, str):\n        branches = _json.loads(branches_raw)\n    else:\n        branches = branches_raw if isinstance(branches_raw, list) else []\n\n    default_branch = perceivo.params.get(\"default_branch\", \"\")\n\n    # Get data to evaluate conditions against\n    data = input.request_data or {}\n    if not data and input.artifact and isinstance(input.artifact.data, dict):\n        data = input.artifact.data\n\n    perceivo.log.info(\n        f\"Routing with {len(branches)} branch conditions\",\n        default_branch=default_branch,\n        data_keys=list(data.keys()) if isinstance(data, dict) else [],\n    )\n\n    # Delegate routing decision to policy\n    policy_result = await perceivo.flow.invoke(\n        port_name=\"policy\",\n        request_data={\n            \"data\": data,\n            \"branches\": branches,\n            \"default_branch\": default_branch,\n        }\n    )\n\n    # Extract policy decision\n    policy_response = policy_result.get(\"response_data\", {}) if isinstance(policy_result, dict) else {}\n    next_state = policy_response.get(\"next_state\", default_branch)\n    match_reason = policy_response.get(\"match_reason\", \"policy decision\")\n\n    # Fail-closed: if no branch condition matched and no explicit\n    # default_branch was configured, refuse to route rather than silently\n    # falling through to branch_1. A user can still set default_branch to opt\n    # into a fallback route.\n    if not next_state:\n        raise ValueError(\n            \"Conditional Router: no branch condition matched and no \"\n            \"default_branch is configured; failing closed. Set an explicit \"\n            \"default_branch to enable a fallback route.\"\n        )\n\n    perceivo.log.info(f\"Policy decided: {next_state} ({match_reason})\")\n\n    # Invoke the selected branch, forwarding the input artifact\n    result = await perceivo.flow.invoke(\n        port_name=next_state,\n        request_data=data,\n        artifact=input.artifact,\n    )\n\n    # Extract artifact from branch result.\n    # WORKAROUND: _format_invoke_result drops perceivo.primitives.Artifact objects because\n    # it isinstance-checks against app.schemas.run_schemas.Artifact (different class).\n    # So result[\"artifact\"] is always None for branch invokes. Instead, reconstruct\n    # the artifact from response_data which IS propagated correctly.\n    result_artifact = None\n    if input.artifact:\n        result_artifact = input.artifact\n    if result and isinstance(result, dict):\n        art = result.get(\"artifact\")\n        if art is not None and hasattr(art, \"data\") and hasattr(art, \"type\"):\n            # Got an actual Artifact object (would work once platform bug is fixed)\n            result_artifact = perceivo.primitives.Artifact(\n                type=art.type if isinstance(art.type, str) else art.type.value,\n                data=art.data,\n                mime_type=getattr(art, \"mime_type\", \"text/plain\"),\n            )\n        elif result.get(\"response_data\"):\n            # Reconstruct artifact from response_data (workaround for platform bug)\n            result_artifact = perceivo.primitives.Artifact(\n                type=perceivo.primitives.ArtifactType.JSON,\n                data=result[\"response_data\"],\n                mime_type=\"application/json\",\n            )\n\n    return perceivo.primitives.FsmOutput(\n        artifact=result_artifact,\n        response_data={\n            \"routed_to\": next_state,\n            \"match_reason\": match_reason,\n            \"branch_response\": result.get(\"response_data\") if isinstance(result, dict) else None,\n        }\n    )\n",
+      "script": "import perceivo\nimport json as _json\n\n\n@perceivo.fsm\nasync def conditional_router_prebuilt(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    # Read branch configuration from input parameters\n    branches_raw = perceivo.params.get(\"branches\", \"[]\")\n    if isinstance(branches_raw, str):\n        branches = _json.loads(branches_raw)\n    else:\n        branches = branches_raw if isinstance(branches_raw, list) else []\n\n    default_branch = perceivo.params.get(\"default_branch\", \"\")\n\n    # Get data to evaluate conditions against\n    data = input.request_data or {}\n    if not data and input.artifact and isinstance(input.artifact.data, dict):\n        data = input.artifact.data\n\n    perceivo.log.info(\n        f\"Routing with {len(branches)} branch conditions\",\n        default_branch=default_branch,\n    )\n\n    # Delegate routing decision to policy\n    policy_result = await perceivo.flow.invoke(\n        port_name=\"policy\",\n        request_data={\n            \"data\": data,\n            \"branches\": branches,\n            \"default_branch\": default_branch,\n        }\n    )\n\n    # Extract policy decision\n    policy_response = policy_result.get(\"response_data\", {}) if isinstance(policy_result, dict) else {}\n    next_state = policy_response.get(\"next_state\", default_branch)\n    match_reason = policy_response.get(\"match_reason\", \"policy decision\")\n\n    # Fail-closed: if no branch condition matched and no explicit\n    # default_branch was configured, refuse to route rather than silently\n    # falling through to branch_1. A user can still set default_branch to opt\n    # into a fallback route.\n    if not next_state:\n        raise ValueError(\n            \"Conditional Router: no branch condition matched and no \"\n            \"default_branch is configured; failing closed. Set an explicit \"\n            \"default_branch to enable a fallback route.\"\n        )\n\n    perceivo.log.info(f\"Policy decided: {next_state} ({match_reason})\")\n\n    # Invoke the selected branch, forwarding the input artifact\n    result = await perceivo.flow.invoke(\n        port_name=next_state,\n        request_data=data,\n        artifact=input.artifact,\n    )\n\n    # Extract artifact from branch result.\n    # WORKAROUND: _format_invoke_result drops perceivo.primitives.Artifact objects because\n    # it isinstance-checks against app.schemas.run_schemas.Artifact (different class).\n    # So result[\"artifact\"] is always None for branch invokes. Instead, reconstruct\n    # the artifact from response_data which IS propagated correctly.\n    result_artifact = None\n    if input.artifact:\n        result_artifact = input.artifact\n    if result and isinstance(result, dict):\n        art = result.get(\"artifact\")\n        if art is not None and hasattr(art, \"data\") and hasattr(art, \"type\"):\n            # Got an actual Artifact object (would work once platform bug is fixed)\n            result_artifact = perceivo.primitives.Artifact(\n                type=art.type if isinstance(art.type, str) else art.type.value,\n                data=art.data,\n                mime_type=getattr(art, \"mime_type\", \"text/plain\"),\n            )\n        elif result.get(\"response_data\"):\n            # Reconstruct artifact from response_data (workaround for platform bug)\n            result_artifact = perceivo.primitives.Artifact(\n                type=perceivo.primitives.ArtifactType.JSON,\n                data=result[\"response_data\"],\n                mime_type=\"application/json\",\n            )\n\n    return perceivo.primitives.FsmOutput(\n        artifact=result_artifact,\n        response_data={\n            \"routed_to\": next_state,\n            \"match_reason\": match_reason,\n            \"branch_response\": (result.get(\"response_data\") or {}) if isinstance(result, dict) else {},\n        }\n    )\n",
       "short_description": "The engine of the Conditional Router template. It holds the branches and selects the one to",
       "tags": [],
       "template_source_id": null
@@ -372,11 +399,11 @@
         "input_parameters": {
           "declarations": [
             {
-              "_schema_type": "string",
-              "label": "prompt",
-              "name": "prompt",
+              "_schema_type": "integer",
+              "label": "max_length",
+              "name": "max_length",
               "required": true,
-              "type": "text"
+              "type": "number"
             }
           ],
           "values": {}
@@ -391,7 +418,7 @@
       "fsm_states": [],
       "is_prebuilt_reference": false,
       "is_template_clone": false,
-      "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
+      "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\n  # The run-input contract: the START's config.input_parameters.declarations,\n  # forwarded unchanged as the run's request_data.\n  request_data:\n    max_length: integer - The value the Branches rules test (branch_1 at 199 or less, branch_2 at 200 or more).\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the run''s own\n    data, whose fields are supplied by the orchestration at run time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
       "name": "CONDITIONAL ROUTER - START (SYSTEM, READ-ONLY)",
       "ports": [
         {
@@ -405,12 +432,12 @@
           "base_schema": null,
           "contract": {
             "properties": {
-              "prompt": {
-                "type": "string"
+              "max_length": {
+                "type": "integer"
               }
             },
             "required": [
-              "prompt"
+              "max_length"
             ],
             "type": "object"
           },
@@ -421,9 +448,9 @@
           "port_type": "external_in",
           "post_tool_contract": null,
           "request_data_schema": {
-            "prompt": {
+            "max_length": {
               "required": true,
-              "type": "string"
+              "type": "integer"
             }
           },
           "response_data_schema": null,
@@ -440,12 +467,12 @@
           "base_schema": null,
           "contract": {
             "properties": {
-              "prompt": {
-                "type": "string"
+              "max_length": {
+                "type": "integer"
               }
             },
             "required": [
-              "prompt"
+              "max_length"
             ],
             "type": "object"
           },
@@ -456,9 +483,9 @@
           "port_type": "out",
           "post_tool_contract": null,
           "request_data_schema": {
-            "prompt": {
+            "max_length": {
               "required": true,
-              "type": "string"
+              "type": "integer"
             }
           },
           "response_data_schema": null,
@@ -470,6 +497,76 @@
       "script": "import perceivo\n\n\n@perceivo.start\nasync def generic_start(input: perceivo.primitives.StartInput) -> perceivo.primitives.StartOutput:\n    return perceivo.primitives.StartOutput(\n        artifact=input.artifact,\n        response_data=input.request_data or {},\n    )\n",
       "short_description": "The entry point of the Conditional Router template. It accepts the data the routing decision",
       "tags": [],
+      "template_source_id": null
+    },
+    "comp_4": {
+      "additional_packages": null,
+      "artifact_type_input": "optional(json)",
+      "artifact_type_output": "json",
+      "asset_id": null,
+      "category": "TOOL",
+      "config": {
+        "detected_endpoints": [],
+        "icon": {
+          "type": "lucide",
+          "value": "square-dashed"
+        },
+        "input_parameters": {
+          "declarations": [
+            {
+              "default": "",
+              "description": "The slot this placeholder fills, echoed as slot in the response.",
+              "label": "Slot Name",
+              "name": "slot_name",
+              "type": "text"
+            }
+          ],
+          "values": {
+            "slot_name": ""
+          }
+        },
+        "port_order": [
+          "input"
+        ],
+        "port_sides": {
+          "input": "top"
+        }
+      },
+      "description": "What it does Stands in for a branch of the Conditional Router template until you put real work there. The template ships with one wired into every slot, so it runs end to end out of the box.\n\nHow it works The template's FSM invokes it over an INVOKE edge from one of its slot ports. It forwards everything it received unchanged and adds two fields: slot, the slot name set on the node, and slot_placeholder, always true, so you can tell placeholder output from real work.\n\nConfigure Slot Name: the slot this placeholder fills, echoed back as slot. Optional.\n\nIn and out In: the request data the FSM sends to the slot. Out: the same data, plus slot and slot_placeholder.\n\nUse it when It comes with the Conditional Router template. Replace it with the component that does the real work for that slot; you do not add it separately.",
+      "fsm_states": [],
+      "is_prebuilt_reference": false,
+      "is_template_clone": false,
+      "manifest_yaml": "extension_type: tool\nname: Conditional Router Slot Placeholder\ndescription: >\n  Placeholder for a Conditional Router slot. The template ships with it wired into every\n  slot so it runs end to end out of the box. It forwards everything it received\n  and adds the slot name. Replace it with the real work for that slot.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    # The FSM forwards the inbound artifact, which may be absent, so the input\n    # accepts optional(json); the placeholder answers with its own JSON artifact.\n    artifact_type_input: optional(json)\n    artifact_type_output: json\n    request_data_passthrough: true\n    request_data_passthrough_reason: >-\n      A placeholder stands in for whatever work the slot will hold, so it\n      forwards the caller's payload unchanged into its response_data beside the\n      two placeholder fields.\n    response_data_passthrough: request_data\n    response_data:\n      slot: string - The slot name configured on this node.\n      slot_placeholder: boolean - Always true; marks placeholder output.\n\ninput_parameters:\n  - name: slot_name\n    type: text\n    label: Slot Name\n    default: \"\"\n    description: The slot this placeholder fills, echoed as slot in the response.\n",
+      "name": "CONDITIONAL ROUTER - SLOT PLACEHOLDER (SYSTEM, READ-ONLY)",
+      "ports": [
+        {
+          "allowed_states": null,
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "artifact_type_constraint": null,
+          "artifact_type_input": "optional(json)",
+          "artifact_type_output": "json",
+          "artifact_types": null,
+          "base_schema": null,
+          "contract": {},
+          "direction": "IN",
+          "key": "input",
+          "label": "Input",
+          "multi_artifact": false,
+          "port_type": "in",
+          "post_tool_contract": null,
+          "tool_call": false
+        }
+      ],
+      "prebuilt_asset_id": null,
+      "requires_gpu": false,
+      "script": "import perceivo\n\n\n@perceivo.tool\nasync def conditional_router_slot_placeholder(input: perceivo.primitives.ToolInput) -> perceivo.primitives.ToolOutput:\n    \"\"\"Placeholder for one Conditional Router slot: forwards what it received.\n\n    The template ships with this component in each slot so it runs end to end\n    out of the box. Replace it with the real work for that slot. The response\n    carries everything received plus slot (the slot name set on the node) and\n    slot_placeholder, so a consumer can tell placeholder output from real work.\n    \"\"\"\n    request_data = input.request_data or {}\n    if not isinstance(request_data, dict):\n        raise TypeError(\"Conditional Router slot placeholder: request_data must be an object\")\n\n    slot = str(perceivo.params.get(\"slot_name\", \"\") or \"\")\n    perceivo.log.info(f\"Conditional Router slot placeholder ran for slot {slot!r}\")\n    response = {**request_data, \"slot\": slot, \"slot_placeholder\": True}\n    return perceivo.primitives.ToolOutput(\n        # A JSON artifact naming the slot, on every path, so the json output holds.\n        artifact=perceivo.primitives.Artifact(\n            type=perceivo.primitives.ArtifactType.JSON,\n            data={\"slot\": slot, \"slot_placeholder\": True},\n            mime_type=\"application/json\",\n        ),\n        response_data=response,\n    )\n",
+      "short_description": "Placeholder for a Conditional Router slot: forwards what it received. Replace it with the real work.",
+      "tags": [
+        "template",
+        "control-flow",
+        "routing"
+      ],
       "template_source_id": null
     }
   },
@@ -483,6 +580,16 @@
       "edge_kind": "INVOKE",
       "source_port_index": 2,
       "target_port_index": 3
+    },
+    {
+      "edge_kind": "INVOKE",
+      "source_port_index": 7,
+      "target_port_index": 8
+    },
+    {
+      "edge_kind": "INVOKE",
+      "source_port_index": 9,
+      "target_port_index": 10
     }
   ],
   "export_type": "orchestration",
@@ -495,7 +602,8 @@
       "config": {
         "port_sides": {
           "": "top"
-        }
+        },
+        "mode": "respond"
       },
       "local_id": "node_0",
       "name": "Conditional Router Policy",
@@ -512,6 +620,13 @@
         "mainflow_target_node_ref": "node_3",
         "port_sides": {
           "": "left"
+        },
+        "mode": "pass_through",
+        "input_parameters": {
+          "values": {
+            "branches": "[{\"port_name\":\"branch_1\",\"field\":\"max_length\",\"operator\":\"less_than_or_equal\",\"value\":\"199\"},{\"port_name\":\"branch_2\",\"field\":\"max_length\",\"operator\":\"greater_than_or_equal\",\"value\":\"200\"}]",
+            "default_branch": ""
+          }
         }
       },
       "local_id": "node_1",
@@ -524,7 +639,9 @@
     {
       "component_asset_id": "9ea566bf-677d-4a8a-8d0f-308280a2a5dc",
       "component_ref": "comp_3",
-      "config": {},
+      "config": {
+        "mode": "pass_through"
+      },
       "local_id": "node_2",
       "name": "Conditional Router - Start",
       "position": {
@@ -535,12 +652,56 @@
     {
       "component_asset_id": "578faa53-4674-4c5f-8be1-e4794c580cdf",
       "component_ref": "comp_0",
-      "config": {},
+      "config": {
+        "mode": "pass_through"
+      },
       "local_id": "node_3",
       "name": "Conditional Router - End",
       "position": {
         "x": 710.0,
         "y": 36.0
+      }
+    },
+    {
+      "component_asset_id": null,
+      "component_ref": "comp_4",
+      "config": {
+        "input_parameters": {
+          "values": {
+            "slot_name": "branch_1"
+          }
+        },
+        "port_sides": {
+          "input": "top"
+        },
+        "mode": "respond"
+      },
+      "local_id": "node_4",
+      "name": "Conditional Router Branch - branch_1",
+      "position": {
+        "x": 170.0,
+        "y": 620.0
+      }
+    },
+    {
+      "component_asset_id": null,
+      "component_ref": "comp_4",
+      "config": {
+        "input_parameters": {
+          "values": {
+            "slot_name": "branch_2"
+          }
+        },
+        "port_sides": {
+          "input": "top"
+        },
+        "mode": "respond"
+      },
+      "local_id": "node_5",
+      "name": "Conditional Router Branch - branch_2",
+      "position": {
+        "x": 500.0,
+        "y": 620.0
       }
     }
   ],
@@ -602,6 +763,34 @@
       "component_port_key": "external_output",
       "effective_contract": null,
       "node_ref": "node_3"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "OUT",
+      "component_port_key": "branch_1",
+      "effective_contract": null,
+      "node_ref": "node_1"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "IN",
+      "component_port_key": "input",
+      "effective_contract": null,
+      "node_ref": "node_4"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "OUT",
+      "component_port_key": "branch_2",
+      "effective_contract": null,
+      "node_ref": "node_1"
+    },
+    {
+      "alias": null,
+      "component_port_direction": "IN",
+      "component_port_key": "input",
+      "effective_contract": null,
+      "node_ref": "node_5"
     }
   ],
   "secrets_required": []

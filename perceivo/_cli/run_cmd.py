@@ -5,13 +5,124 @@ import json
 
 import click
 
+# The report lives in its own module; these names stay importable from here.
+from ._run_artifact import artifact_options, build_input_artifact
+from ._run_output import RESULT_NODE, _emit, _print_human, _result_dict  # noqa: F401
+
 _UTF8 = "utf-8"
 
 
-@click.group()
-def run():
+# Exit code of a run parked pending_review: not a failure, and not done.
+EXIT_PENDING_REVIEW = 3
+
+
+def _review_options(func):
+    """The four review options every run command takes."""
+    for option in reversed(
+        [
+            click.option(
+                "--review-answers",
+                "review_answers",
+                default=None,
+                help="JSON file of REVIEW answers, keyed by node id.",
+            ),
+            click.option(
+                "--interactive-review",
+                "interactive_review",
+                is_flag=True,
+                help="Answer each REVIEW at the terminal.",
+            ),
+            click.option(
+                "--review-mode",
+                "review_mode",
+                default=None,
+                help="Run-level REVIEW mode: continue, pause or stop.",
+            ),
+            click.option(
+                "--pause-timeout",
+                "pause_timeout",
+                type=int,
+                default=None,
+                help="Minutes a pause REVIEW waits before it converts to stop.",
+            ),
+        ]
+    ):
+        func = option(func)
+    return func
+
+
+def _build_review_options(review_answers, interactive_review, review_mode, pause_timeout):
+    """Validate the review options and build the runner's ``ReviewOptions``."""
+    from ..runner._review import ReviewAnswerError, ReviewOptions, load_answers_file
+
+    answers = None
+    if review_answers:
+        try:
+            answers = load_answers_file(review_answers)
+        except (OSError, ValueError, ReviewAnswerError) as exc:
+            raise click.ClickException(f"--review-answers: {exc}") from None
+    opts = ReviewOptions(
+        answers=answers,
+        answers_path=review_answers,
+        interactive=interactive_review,
+        review_mode=review_mode,
+        pause_timeout_minutes=pause_timeout,
+    )
+    problems = opts.problems()
+    if problems:
+        raise click.ClickException("; ".join(problems))
+    return opts
+
+
+def _exit_for(result) -> None:
+    """Exit 3 for a parked run, 1 for a failed one, 0 otherwise."""
+    if getattr(result, "status", None) == "pending_review":
+        raise SystemExit(EXIT_PENDING_REVIEW)
+    if not result.success:
+        raise SystemExit(1)
+
+
+@click.group(invoke_without_command=True)
+@click.option(
+    "--resume",
+    "resume_run_id",
+    default=None,
+    help="Resume a run parked pending_review, by its run id.",
+)
+@click.option(
+    "--config", "resume_config", default=None, help="Path to perceivo.yaml (with --resume)."
+)
+@click.option("--json", "resume_json", is_flag=True, help="Emit a JSON result (with --resume).")
+@_review_options
+@click.pass_context
+def run(
+    ctx,
+    resume_run_id,
+    resume_config,
+    resume_json,
+    review_answers,
+    interactive_review,
+    review_mode,
+    pause_timeout,
+):
     """Run components and orchestrations locally."""
-    pass
+    if ctx.invoked_subcommand is not None:
+        return
+    if not resume_run_id:
+        click.echo(ctx.get_help())
+        return
+    from ..runner._review_run import ReviewCheckpointError
+    from ..runner.executor import resume_run as _resume_run
+
+    opts = _build_review_options(review_answers, interactive_review, review_mode, pause_timeout)
+    try:
+        result = asyncio.run(
+            _resume_run(resume_run_id, review_options=opts, config_path=resume_config)
+        )
+    except ReviewCheckpointError as exc:
+        raise click.ClickException(str(exc)) from None
+    _emit(result, resume_json)
+    _exit_for(result)
 
 
 @run.command()
@@ -27,6 +138,8 @@ def run():
 @click.option("--input-file", default=None, help="Path to JSON file with input data.")
 @click.option("--config", "config_path", default=None, help="Path to perceivo.yaml.")
 @click.option("--json", "as_json", is_flag=True, help="Emit a machine-readable JSON result.")
+@artifact_options
+@_review_options
 def component(
     script_path: str,
     component_type: str | None,
@@ -35,8 +148,13 @@ def component(
     input_file: str | None,
     config_path: str | None,
     as_json: bool,
+    review_answers: str | None,
+    interactive_review: bool,
+    review_mode: str | None,
+    pause_timeout: int | None,
+    **artifact_opts,
 ):
-    """Run a single component."""
+    """Run a single component (a REVIEW may be given as its manifest YAML)."""
     from pathlib import Path
 
     from ..runner import run_component as _run_component
@@ -46,7 +164,18 @@ def component(
         input_data = json.loads(input_json)
     elif input_file:
         input_data = json.loads(Path(input_file).read_text(encoding=_UTF8))
+    input_artifact = build_input_artifact(**artifact_opts)
 
+    opts = _build_review_options(review_answers, interactive_review, review_mode, pause_timeout)
+
+    if Path(script_path).suffix.lower() in (".yaml", ".yml"):
+        # A manifest-only component: today only a REVIEW, which has no script.
+        manifest_path = manifest_path or script_path
+        component_type = component_type or _manifest_type(script_path)
+        if (component_type or "").upper() != "REVIEW":
+            raise click.ClickException(
+                f"{script_path} is a manifest; only a REVIEW runs without a script."
+            )
     if not manifest_path:
         p = Path(script_path)
         candidate = p.with_suffix(".yaml")
@@ -68,24 +197,46 @@ def component(
         manifest_yaml, unreadable = read_text_or_reason(Path(manifest_path), manifest_path)
         if unreadable is not None:
             raise click.ClickException(unreadable)
-    try:
-        component_type = resolve_component_type(script_path, component_type, manifest_yaml)
-    except ComponentTypeError as exc:
-        raise click.ClickException(str(exc)) from exc
+    if (component_type or "").upper() != "REVIEW" or not manifest_yaml:
+        try:
+            component_type = resolve_component_type(script_path, component_type, manifest_yaml)
+        except ComponentTypeError as exc:
+            raise click.ClickException(str(exc)) from exc
+    # Either the resolver returned a type, or the given one upper-cases to REVIEW.
+    assert component_type is not None
 
     result = asyncio.run(
         _run_component(
             script_path=script_path,
             component_type=component_type,
             input_data=input_data,
+            input_artifact=input_artifact,
             manifest_path=manifest_path,
             config_path=config_path,
+            review_options=opts,
         )
     )
 
     _emit(result, as_json)
-    if not result.success:
-        raise SystemExit(1)
+    _exit_for(result)
+
+
+def _manifest_type(manifest_path: str) -> str | None:
+    """The component type a manifest declares (``extension_type``, else ``category``)."""
+    import yaml
+
+    try:
+        with open(manifest_path, encoding=_UTF8) as handle:
+            data = yaml.safe_load(handle)
+    except (OSError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    for key in ("extension_type", "category", "type"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip().upper()
+    return None
 
 
 @run.command()
@@ -95,6 +246,8 @@ def component(
 @click.option("--config", "config_path", default=None, help="Path to perceivo.yaml.")
 @click.option("--mocks", "mocks_file", default=None, help="Path to a perceivo.mock.yaml seed file.")
 @click.option("--json", "as_json", is_flag=True, help="Emit a machine-readable JSON result.")
+@artifact_options
+@_review_options
 def orchestration(
     project_dir: str,
     input_json: str | None,
@@ -102,6 +255,11 @@ def orchestration(
     config_path: str | None,
     mocks_file: str | None,
     as_json: bool,
+    review_answers: str | None,
+    interactive_review: bool,
+    review_mode: str | None,
+    pause_timeout: int | None,
+    **artifact_opts,
 ):
     """Run an orchestration from a project directory."""
     import os
@@ -120,6 +278,8 @@ def orchestration(
     if cycle is not None:
         raise click.ClickException(cycle)
 
+    opts = _build_review_options(review_answers, interactive_review, review_mode, pause_timeout)
+
     if mocks_file:
         os.environ["PERCEIVO_MOCKS_SEED_FILE"] = mocks_file
 
@@ -128,125 +288,34 @@ def orchestration(
         input_data = json.loads(input_json)
     elif input_file:
         input_data = json.loads(Path(input_file).read_text(encoding=_UTF8))
+    input_artifact = build_input_artifact(**artifact_opts)
 
     try:
         result = asyncio.run(
             _run_orchestration(
                 project_dir=project_dir,
                 input_data=input_data,
+                input_artifact=input_artifact,
                 config_path=config_path,
+                review_options=opts,
             )
         )
     except UnreadableChildError as exc:
         raise click.ClickException(str(exc)) from None
 
+    # Not an ExecutionResult field: the run output reads it with getattr.
+    vars(result)["unresolved_secrets"] = _unresolved_secrets(project_dir, config_path)
     _emit(result, as_json)
-    if not result.success:
-        raise SystemExit(1)
+    _exit_for(result)
 
 
-def _result_dict(result) -> dict:
-    """Serialize an ExecutionResult to a JSON-friendly dict."""
-    artifact = None
-    if result.artifact is not None:
-        artifact = {"type": getattr(result.artifact.type, "value", str(result.artifact.type))}
-        data = getattr(result.artifact, "data", None)
-        if isinstance(data, (dict, list, str, int, float, bool)) or data is None:
-            artifact["data"] = data
-    return {
-        "success": result.success,
-        "status": "PASS" if result.success else "FAIL",
-        "error": result.error,
-        "artifact": artifact,
-        "response_data": result.response_data,
-        "trace": [t.to_dict() if hasattr(t, "to_dict") else t for t in result.trace],
-        "mock_calls": result.mock_calls,
-        "mock_call_count": _mocked(result.mock_calls),
-        "real_call_count": len(result.mock_calls) - _mocked(result.mock_calls),
-        "missing_packages": list(getattr(result, "missing_packages", []) or []),
-    }
+def _unresolved_secrets(project_dir: str, config_path: str | None) -> list[dict]:
+    """The project's secret aliases the local secrets source holds no value for (names only)."""
+    from .. import config as _config
+    from .._bundle._local_secrets import bind_project_secrets, local_secret_checker
 
-
-def _mocked(calls) -> int:
-    """How many recorded platform calls were served by a mock."""
-    return sum(1 for call in calls if call.get("mode") == "mock")
-
-
-def _emit(result, as_json: bool) -> None:
-    if as_json:
-        click.echo(json.dumps(_result_dict(result), indent=2, default=str))
-    else:
-        _print_human(result)
-
-
-def _print_call(call: dict, indent: str) -> None:
-    click.echo(
-        f"{indent}mock: {call['service']}.{call['operation']} "
-        f"[{call['mode']}] {call.get('summary', '')}".rstrip()
-    )
-
-
-def _print_trace(result) -> None:
-    """Print the execution trace with the mocks that served each platform call.
-
-    An orchestration run reports per node. A component run has no nodes, since the
-    component is the whole run, so its calls print as one flat list rather
-    than going unreported.
-    """
-    if not result.trace:
-        if result.mock_calls:
-            click.echo("Execution trace:")
-            for call in result.mock_calls:
-                _print_call(call, "  ")
-            click.echo("")
-        return
-    click.echo("Execution trace:")
-    for entry in result.trace:
-        item = entry.to_dict() if hasattr(entry, "to_dict") else entry
-        marker = {"ok": "+", "failed": "x", "skipped": "-"}.get(item["status"], "?")
-        click.echo(f"  [{marker}] {item['node']} ({item['component_type']})")
-        for call in item.get("mocks", []):
-            _print_call(call, "        ")
-        if item.get("error"):
-            click.echo(f"        error: {item['error']}")
-    click.echo("")
-
-
-def _print_artifact_and_data(result) -> None:
-    if result.artifact is not None:
-        click.echo(f"\nArtifact type: {result.artifact.type}")
-        data = result.artifact.data
-        if isinstance(data, (dict, list)):
-            click.echo(f"Artifact data:\n{json.dumps(data, indent=2, default=str)}")
-        elif data is not None:
-            click.echo(f"Artifact data: {data}")
-    if result.response_data:
-        click.echo(f"\nResponse data:\n{json.dumps(result.response_data, indent=2, default=str)}")
-
-
-def _print_missing_packages(result) -> None:
-    """Say which declared additional_packages this interpreter does not have."""
-    from .._internal.packages import missing_packages_warning
-
-    missing = list(getattr(result, "missing_packages", []) or [])
-    if missing:
-        click.echo(
-            "WARNING: " + missing_packages_warning(missing, where="This orchestration"),
-            err=True,
-        )
-
-
-def _print_human(result) -> None:
-    """Print a human-readable run result with a per-node execution trace."""
-    _print_missing_packages(result)
-    _print_trace(result)
-    if result.success:
-        mocked = _mocked(result.mock_calls)
-        real = len(result.mock_calls) - mocked
-        served = f"{mocked} mock call(s) served"
-        if real:
-            served += f", {real} real call(s) made"
-        click.echo(f"RESULT: PASS  ({served})")
-        _print_artifact_and_data(result)
-    else:
-        click.echo(f"RESULT: FAIL\nReason: {result.error}")
+    try:
+        has_value = local_secret_checker(_config.load(config_path))
+    except Exception:
+        return []
+    return bind_project_secrets(project_dir, has_value, write=False)

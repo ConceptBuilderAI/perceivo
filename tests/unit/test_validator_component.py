@@ -6,12 +6,23 @@ import textwrap
 
 from perceivo.validator._component import validate_source
 
+# The platform saves a component under the "full" profile, where a warning also
+# refuses it. A script validated on its own has no manifest, so it is given one
+# input port; without it every fragment here would carry VAL-PORTS-001.
+ONE_PORT = [{"name": "input", "port_type": "in"}]
+FSM_PORTS = [*ONE_PORT, {"name": "policy", "port_type": "policy"}]
+
+
+def _default_ports(ctype: str) -> list[dict[str, str]]:
+    return FSM_PORTS if ctype == "FSM" else ONE_PORT
+
 
 def _validate(script: str, ctype: str = "AGENT", manifest_yaml: str | None = None):
     return validate_source(
         script=textwrap.dedent(script),
         component_type=ctype,
         manifest_yaml=manifest_yaml,
+        ports=_default_ports(ctype) if manifest_yaml is None else None,
     )
 
 
@@ -20,9 +31,11 @@ def test_decorator_async_function_is_valid():
         import perceivo
         @perceivo.agent
         async def my_agent(input):
-            return None
+            return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
     """)
-    assert report.valid, [c.message for c in report.errors]
+    # No error. Under the platform's full profile a warning (no ports, no
+    # conversation_log) still refuses, so the verdict is not asserted here.
+    assert not report.errors, [c.message for c in report.errors]
 
 
 def test_decorator_on_sync_function_errors():
@@ -33,7 +46,7 @@ def test_decorator_on_sync_function_errors():
             return None
     """)
     assert not report.valid
-    assert any(c.id.startswith("VAL-ASYNC") for c in report.errors)
+    assert any(c.id == "VAL-DECORATOR-001" for c in report.errors)
 
 
 def test_unknown_component_type_errors():
@@ -41,23 +54,23 @@ def test_unknown_component_type_errors():
         "ENTRY_CLASS = 'X'\nclass X(perceivo.primitives.Agent):\n    async def run(self, i): ...\n",
         ctype="MYSTERY",
     )
-    assert any(c.id.startswith("VAL-TYPE") for c in report.errors)
+    assert [c.id for c in report.errors] == ["VAL-COMPONENT-TYPE-001"]
 
 
-def test_layer_is_not_an_alias_of_fsm():
+def test_layer_is_refused_with_no_alias():
     report = _validate(
         """
         ENTRY_CLASS = "MyLayer"
         import perceivo
         class MyLayer(perceivo.primitives.FSM):
             async def run(self, input):
-                return None
+                await perceivo.flow.invoke(port_name="policy", request_data={})
+                return perceivo.primitives.FsmOutput(artifact=None, response_data={})
     """,
         ctype="LAYER",
     )
-    # LAYER is not a component type: the type check reports it.
-    assert any(c.id.startswith("VAL-TYPE") for c in report.errors)
     assert not report.valid
+    assert "Unsupported component type 'LAYER'." in [c.message for c in report.errors]
 
 
 def test_empty_script_errors_for_non_review():
@@ -67,8 +80,11 @@ def test_empty_script_errors_for_non_review():
 
 
 def test_empty_script_ok_for_review():
+    # The REVIEW contract: a REVIEW needs no script; the manifest is the whole
+    # contract, so with no manifest only the VAL-REVIEW-* checks refuse.
     report = _validate("", ctype="REVIEW")
-    assert report.valid
+    assert not any(c.id.startswith(("VAL-SCRIPT", "VAL-ENTRY")) for c in report.checks)
+    assert report.errors and all(c.id.startswith("VAL-REVIEW-") for c in report.errors)
 
 
 def test_syntax_error_blocks_remaining_checks():
@@ -100,7 +116,7 @@ def test_class_missing_required_run_method_errors():
     assert any(c.id.startswith("VAL-METHOD") for c in report.errors)
 
 
-def test_class_with_wrong_base_is_warning_not_error():
+def test_class_with_wrong_base_is_an_error():
     report = _validate(
         """
         ENTRY_CLASS = "X"
@@ -110,13 +126,17 @@ def test_class_with_wrong_base_is_warning_not_error():
     """,
         ctype="AGENT",
     )
-    base_warnings = [c for c in report.warnings if c.id.startswith("VAL-BASE")]
-    assert base_warnings
+    # The platform validator refuses a class without its type's base.
+    assert "VAL-BASE-001" in [c.id for c in report.errors]
 
 
 def test_sanitizes_bom_and_crlf():
-    script = "﻿ENTRY_CLASS = 'X'\r\nimport perceivo\r\nclass X(perceivo.primitives.Agent):\r\n    async def run(self, i): ...\r\n"
-    report = validate_source(script=script, component_type="AGENT")
+    script = (
+        "﻿ENTRY_CLASS = 'X'\r\nimport perceivo\r\nclass X(perceivo.primitives.Agent):\r\n"
+        "    async def run(self, i):\r\n"
+        "        return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])\r\n"
+    )
+    report = validate_source(script=script, component_type="AGENT", ports=ONE_PORT)
     assert report.valid, [c.message for c in report.errors]
 
 

@@ -124,7 +124,7 @@ def test_the_vendored_template_library_is_package_data() -> None:
 
     library = REPO_ROOT / PUBLIC_PACKAGE / "templates" / "_library"
     files = sorted(p.relative_to(REPO_ROOT / PUBLIC_PACKAGE).as_posix() for p in library.iterdir())
-    assert len(files) == 24, files  # 23 bundles + SOURCE.json
+    assert len(files) == 27, files  # 26 bundles (human-review included) + SOURCE.json
 
     metadata = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     globs = metadata["tool"]["setuptools"]["package-data"][PUBLIC_PACKAGE]
@@ -287,7 +287,7 @@ LICENSE_METADATA = (
     "License-Expression: Apache-2.0",
     "License-File: LICENSE",
     "License-File: NOTICE",
-    "Project-URL: Changelog, https://github.com/ConceptBuilderAI/perceivo/blob/main/CHANGELOG.md",
+    "Project-URL: Changelog, https://github.com/ConceptBuilderAI/perceivo-sdk/blob/main/CHANGELOG.md",
 )
 
 

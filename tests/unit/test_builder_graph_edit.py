@@ -18,18 +18,18 @@ from perceivo._bundle.orchestration import orchestration_to_bundle
 from perceivo.orchestration._builder import Orchestration
 from perceivo.orchestration._builder._project_io import load
 from perceivo.runner.executor import run_orchestration
+from tests.start_input_fit import fit_start_input
 
 LIBRARY_START = "a0000000-0000-000a-00c0-000000000011"
 LIBRARY_END = "a0000000-0000-000a-00c0-000000000010"
 
+# No declared out port: an AGENT continues the mainflow through its phantom out
+# port. A declared one is for stacked reasoning only (wiring rule).
 _MANIFEST = """extension_type: AGENT
 name: {tag}
 input_ports:
 - port_name: input
   port_type: in
-output_ports:
-- port_name: output
-  port_type: out
 """
 
 
@@ -41,7 +41,7 @@ class C:
         data = dict(inp.request_data or {{}})
         data["path"] = list(data.get("path", [])) + ["{tag}"]
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="{tag}"),
-                           response_data=data)
+                           response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -81,7 +81,8 @@ def _extract_b(parent: Orchestration, src: Path, mode: str) -> Any:
 
 async def _run(project: Path, monkeypatch) -> Any:
     monkeypatch.chdir(project)
-    return await run_orchestration(str(project), input_data={"q": "hi"})
+    # The library START declares its own request data; the agents ignore the keys.
+    return await run_orchestration(str(project), input_data=fit_start_input(project, {"q": "hi"}))
 
 
 def _stable(bundle: Any) -> Any:
@@ -157,7 +158,7 @@ def test_remove_node_drops_edges_ports_and_config_hops(tmp_path):
 def test_remove_edge_by_identity_and_by_filter(tmp_path):
     parent = _chain(_sources(tmp_path, "a", "b", "c"))
     a, b, c = (parent.nodes[f"node_{t}"] for t in "abc")
-    edge = next(e for e in parent.edges if e.source_port_id == a.port_id("output"))
+    edge = next(e for e in parent.edges if e.source_port_id == "virtual_node_a_out")
     assert parent.remove_edge(edge) == [edge]
     assert edge not in parent.edges
 

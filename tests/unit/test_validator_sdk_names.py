@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from perceivo._cli.new_cmd import new as new_cmd
 from perceivo.runner.loader import load_component_class
 from perceivo.validator import validate_orchestration
+from perceivo.validator._component import SDK_ONLY_PREFIXES, validate_source
 from perceivo.validator._sdk_names import _error_text
 
 
@@ -142,3 +143,12 @@ def test_validation_never_executes_the_component(tmp_path):
 )
 def test_error_text_drops_only_the_install_path(message, expected):
     assert _error_text(ImportError(message)) == f"ImportError: {expected}"
+
+
+def test_validate_source_numbers_each_unresolved_name_outside_the_platform_prefixes():
+    script = "from perceivo import NoSuchName, AlsoMissing\nimport perceivo\nclass F:\n    pass\n"
+    report = validate_source(script=script, component_type="TOOL")
+    ids = [c.id for c in report.checks if c.id.startswith("VAL-IMPORT-")]
+    assert ids == ["VAL-IMPORT-001", "VAL-IMPORT-002"]
+    assert report.valid is False
+    assert "VAL-IMPORT-" in SDK_ONLY_PREFIXES

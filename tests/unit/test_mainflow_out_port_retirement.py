@@ -1,15 +1,13 @@
-"""A mainflow AGENT's translated OUT port leaves the bundle, contract and all.
+"""A Pass-through AGENT hands on through its placement, and the bundle carries no OUT port.
 
-``perceivo new orchestration`` wires ``agent.output -> end.input`` with a
-MAINFLOW edge. The platform refuses a MAINFLOW edge out of an AGENT's ``out``
-port, so the writer moves the hop into ``config.mainflow_target_node_ref`` and
-drops the edge. Leaving the ``output`` port on the component would make the
-platform, which creates a port for every component port and requires each to be
-connected, refuse the upload: "Port 'output' on node 'agent' has no connected
-edge".
+``perceivo new orchestration`` places the AGENT in Pass-through mode. An AGENT
+declares no ``out`` port, so the builder chains it through a placement-only out
+port marked ``virtual``; the writer moves that hop into
+``config.mainflow_target_node_ref`` and drops the port, as the platform stores
+it. A declared AGENT ``out`` port never carries the mainflow (wiring rule).
 
-These tests pin the bundle shape, the retirement's safety limits, and the local
-check that reports an unconnected bundled port before upload.
+These tests pin the bundle shape and the local check that reports an
+unconnected bundled port before upload.
 """
 
 from __future__ import annotations
@@ -22,13 +20,12 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from perceivo._bundle._mainflow_ports import CONTRACT_CONFLICT, retire_translated_out_ports
 from perceivo._bundle._port_consistency import TerminalPortShapeError
-from perceivo._bundle.component import BundleConfigError
 from perceivo._bundle.orchestration import orchestration_to_bundle
-from perceivo._bundle.schema import ComponentExportData, PortExportData, PortRefExportData
 from perceivo._cli import main as perceivo_cli
 from perceivo.orchestration import publish
+from perceivo.orchestration._builder import Orchestration
+from perceivo.orchestration._builder._modes import PortModeError
 from perceivo.validator import validate_orchestration
 from perceivo.validator._orchestration._bundle_connections import unconnected_port_checks
 
@@ -47,6 +44,68 @@ def _by_category(bundle: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def _node(bundle: dict[str, Any], local_id: str) -> dict[str, Any]:
     return next(n for n in bundle["nodes"] if n["local_id"] == local_id)
+
+
+# ---------------------------------------------------------------------------
+# The builder: an AGENT hands on through its placement, never a declared out
+# ---------------------------------------------------------------------------
+
+
+def _chain(orch: Orchestration, **agent_kwargs: Any):
+    start = orch.add_node("s", "START", script="s.py", manifest="s.yaml")
+    agent = orch.add_node("a", "AGENT", script="a.py", manifest="a.yaml", **agent_kwargs)
+    end = orch.add_node("e", "END", script="e.py", manifest="e.yaml")
+    orch.add_edge(start, agent)
+    return agent, end
+
+
+@pytest.mark.parametrize("mode", ["pass_through", None])
+def test_an_agent_hands_on_through_its_pass_through_out(mode: str | None) -> None:
+    orch = Orchestration("chain")
+    agent, end = _chain(orch, mode=mode)
+    hop = orch.add_edge(agent, end)
+    port = next(p for p in agent.ports if p["id"] == hop.source_port_id)
+    assert (hop.kind, port["port_type"], port.get("virtual")) == ("MAINFLOW", "out", True)
+
+
+def test_a_declared_agent_out_port_is_still_refused() -> None:
+    orch = Orchestration("chain")
+    agent, end = _chain(orch, extra_ports=[{"name": "next", "port_type": "out"}])
+    for source_port in ("next", None):
+        with pytest.raises(PortModeError, match="AGENT cannot have OUT ports") as info:
+            orch.add_edge(agent, end, source_port=source_port)
+        assert info.value.code == "PORT-RULE"
+    assert [e.kind for e in orch.edges] == ["MAINFLOW"]  # only START -> AGENT
+
+
+def test_a_declared_adapter_state_port_is_still_refused() -> None:
+    orch = Orchestration("chain")
+    adapter = orch.add_node(
+        "x",
+        "ADAPTER",
+        script="x.py",
+        manifest="x.yaml",
+        extra_ports=[{"name": "s1", "port_type": "state"}],
+    )
+    target = orch.add_node("t", "TOOL", script="t.py", manifest="t.yaml", mode="respond")
+    with pytest.raises(PortModeError, match="ADAPTER cannot have STATE ports") as info:
+        orch.add_edge(adapter, target, source_port="s1")
+    assert info.value.code == "PORT-RULE" and orch.edges == []
+
+
+def test_the_pass_through_out_still_meets_the_mode_rules() -> None:
+    orch = Orchestration("chain")
+    agent, end = _chain(orch, mode="pass_through")
+    called = orch.add_node("r", "AGENT", script="r.py", manifest="r.yaml", mode="respond")
+    with pytest.raises(PortModeError) as into_respond:
+        orch.add_edge(agent, called)
+    assert into_respond.value.code == "VAL-PORT-MODE-001"
+    orch.add_edge(agent, end)
+    other = orch.add_node("b", "AGENT", script="b.py", manifest="b.yaml", mode="pass_through")
+    with pytest.raises(PortModeError) as second_successor:
+        orch.add_edge(agent, other)
+    assert second_successor.value.code == "VAL-PORT-MODE-002"
+    assert len(orch.edges) == 2  # START -> AGENT -> END
 
 
 # ---------------------------------------------------------------------------
@@ -70,13 +129,22 @@ async def test_scaffold_agent_carries_its_contract_on_the_in_port(tmp_path: Path
     assert _node(bundle, "node_agent")["config"]["mainflow_target_node_ref"] == "node_end"
 
 
-def test_scaffold_files_still_wire_the_agent_output(tmp_path: Path) -> None:
-    """The local graph is unchanged: the translation happens only in the bundle."""
+def test_scaffold_files_chain_the_agent_through_its_placement(tmp_path: Path) -> None:
+    """The local graph spells the hop from a ``virtual`` port: the translation happens
+    only in the bundle. The manifest is in the platform's shape, its response contract
+    on IN and no ``output_ports`` (a manifest OUT port the bundle retires would fail
+    the platform's VAL-MANIFEST-PORTS)."""
     project = _scaffold(tmp_path)
     data = yaml.safe_load((project / "orchestration.yaml").read_text(encoding="utf-8"))
     edges = {(e["source_port_id"], e["target_port_id"]) for e in data["edges"]}
-    assert ("port_node_agent_output", "port_node_end_input") in edges
-    assert "output_ports" in yaml.safe_load((project / "agent.yaml").read_text(encoding="utf-8"))
+    assert ("virtual_node_agent_out", "port_node_end_input") in edges
+    virtual = next(p for p in data["ports"] if p["id"] == "virtual_node_agent_out")
+    assert virtual["virtual"] is True
+    agent = next(n for n in data["nodes"] if n["id"] == "node_agent")
+    assert agent["config"]["mode"] == "pass_through"
+    manifest = yaml.safe_load((project / "agent.yaml").read_text(encoding="utf-8"))
+    assert "output_ports" not in manifest
+    assert manifest["input_ports"][0]["response_data"]
 
 
 def test_scaffold_validates_including_bundle_connectivity(tmp_path: Path) -> None:
@@ -91,7 +159,7 @@ def test_a_renamed_external_port_refuses_the_bundle(tmp_path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.count("name: external_input") == 1
     path.write_text(text.replace("name: external_input", "name: trigger"), encoding="utf-8")
-    refusal = "START must have exactly 1 EXTERNAL_IN port (found 2)"
+    refusal = "START requires 1 'external_in' ports; found 2"
     with pytest.raises(TerminalPortShapeError, match=re.escape(refusal)):
         orchestration_to_bundle(project)
 
@@ -103,13 +171,15 @@ def test_a_renamed_external_port_refuses_the_bundle(tmp_path: Path) -> None:
 
 @pytest.fixture
 def unwired_project(tmp_path: Path) -> Path:
-    """The scaffold with a second AGENT out port that no edge ever wires."""
+    """The scaffold with an AGENT tool port that no edge ever wires.
+
+    The scaffold's own out is the placement-only (virtual) mainflow port and never
+    reaches the bundle, so ``extra`` is the only port left unwired.
+    """
     project = _scaffold(tmp_path, "unwired")
     path = project / "agent.yaml"
     manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
-    manifest["output_ports"].append(
-        {"port_name": "extra", "port_type": "out", "artifact_type_output": "json"}
-    )
+    manifest["tool_ports"] = [{"port_name": "extra", "artifact_type_input": "json"}]
     path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
     return project
 
@@ -127,116 +197,6 @@ def test_unwired_port_fails_validation(unwired_project: Path) -> None:
     assert not report.valid
     assert len(found) == 1, [c.message for c in report.errors]
     assert "'extra'" in found[0].message
-
-
-# ---------------------------------------------------------------------------
-# retire_translated_out_ports: its limits
-# ---------------------------------------------------------------------------
-
-
-def _port(key: str, direction: str, port_type: str, **fields: Any) -> PortExportData:
-    return PortExportData(key=key, direction=direction, port_type=port_type, **fields)
-
-
-def _agent(*ports: PortExportData) -> ComponentExportData:
-    return ComponentExportData(name="agent", category="AGENT", ports=list(ports))
-
-
-_IN = _port("input", "IN", "in", request_data_schema={"q": {"type": "string"}})
-_OUT = _port(
-    "output",
-    "OUT",
-    "out",
-    response_data_schema={"result": {"type": "string"}},
-    artifact_type_output="json",
-    response_data_contract="dynamic",
-)
-_RAW = [{"id": "p_out", "node_id": "n", "name": "output", "port_type": "out"}]
-
-
-def _run(
-    component: ComponentExportData,
-    *,
-    raw: list[dict[str, Any]] | None = None,
-    translated: set[str] | None = None,
-    exported: list[PortRefExportData] | None = None,
-) -> ComponentExportData:
-    components = {"comp_0": component}
-    retire_translated_out_ports(
-        components,
-        {"n": "comp_0", "m": "comp_0"},
-        _RAW if raw is None else raw,
-        {"p_out"} if translated is None else translated,
-        exported or [],
-    )
-    return components["comp_0"]
-
-
-def test_retire_removes_the_port_and_folds_the_response_contract() -> None:
-    result = _run(_agent(_IN, _OUT))
-    assert [p.key for p in result.ports] == ["input"]
-    folded = result.ports[0]
-    assert folded.request_data_schema == {"q": {"type": "string"}}
-    assert folded.response_data_schema == {"result": {"type": "string"}}
-    assert folded.artifact_type_output == "json"
-    assert folded.response_data_contract == "dynamic"
-
-
-def test_retire_accepts_an_in_port_that_states_the_same_contract() -> None:
-    in_port = _IN.model_copy(update={"response_data_schema": {"result": {"type": "string"}}})
-    result = _run(_agent(in_port, _OUT))
-    assert result.ports[0].response_data_schema == {"result": {"type": "string"}}
-    assert result.ports[0].artifact_type_output == "json"
-    assert in_port.artifact_type_output is None, "the caller's port was mutated"
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        pytest.param("response_data_schema", {"own": {"type": "string"}}, id="schema"),
-        pytest.param("artifact_type_output", "text", id="artifact-type"),
-    ],
-)
-def test_retire_refuses_a_conflicting_contract(field: str, value: Any) -> None:
-    in_port = _IN.model_copy(update={field: value})
-    with pytest.raises(BundleConfigError) as caught:
-        _run(_agent(in_port, _OUT))
-    assert CONTRACT_CONFLICT in caught.value.__notes__
-    message = str(caught.value)
-    assert f"different {field} on its IN port 'input'" in message
-    assert "OUT port 'output'" in message
-
-
-def test_retire_keeps_a_port_another_row_still_references() -> None:
-    component = _agent(_IN, _OUT)
-    exported = [
-        PortRefExportData(node_ref="m", component_port_key="output", component_port_direction="OUT")
-    ]
-    assert _run(component, exported=exported) is component
-
-
-@pytest.mark.parametrize(
-    ("component", "raw", "translated"),
-    [
-        pytest.param(_agent(_OUT), None, None, id="no-in-port"),
-        pytest.param(_agent(_IN, _port("second", "IN", "in"), _OUT), None, None, id="two-in-ports"),
-        pytest.param(_agent(_IN, _port("output", "OUT", "tool")), None, None, id="not-an-out-port"),
-        pytest.param(_agent(_IN), None, None, id="component-lacks-the-port"),
-        pytest.param(_agent(_IN, _OUT), None, set(), id="not-translated"),
-        pytest.param(
-            _agent(_IN, _OUT), [{**_RAW[0], "virtual": True}], None, id="synthesized-port"
-        ),
-        pytest.param(
-            _agent(_IN, _OUT), [{**_RAW[0], "node_id": "elsewhere"}], None, id="unknown-node"
-        ),
-    ],
-)
-def test_retire_leaves_unsafe_cases_alone(
-    component: ComponentExportData,
-    raw: list[dict[str, Any]] | None,
-    translated: set[str] | None,
-) -> None:
-    assert _run(component, raw=raw, translated=translated) is component
 
 
 # ---------------------------------------------------------------------------

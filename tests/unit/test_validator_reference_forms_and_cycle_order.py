@@ -140,10 +140,8 @@ def test_empty_string_target_falls_through_to_the_next_spelling():
 
 def test_empty_string_target_alone_declares_no_hop():
     """``""`` on a node that declares nothing else is *absent*, per the
-    platform's own ``reference_presence.is_set`` doctrine -- so no phantom rule
-    runs for it at all. Note the START node is not phantom-capable: were ``""``
-    read as present and resolvable this would surface as ORCH-PHANTOM-002
-    instead, so this case pins absence rather than merely resolvability.
+    platform's own ``reference_presence.is_set`` doctrine -- so no hop rule
+    runs for it at all.
 
     Read as present, ``""`` reports ``ORCH-PHANTOM-001 ... targets ''``.
     """

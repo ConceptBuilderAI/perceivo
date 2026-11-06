@@ -21,6 +21,7 @@ class Summarize:
         return AgentOutput(
             artifact=Artifact(type=ArtifactType.TEXT, data=summary, mime_type="text/plain"),
             response_data={"result": summary, "conversation": [summary]},
+            conversation_log=summary,
         )
 
 

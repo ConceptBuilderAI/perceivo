@@ -101,8 +101,21 @@ def unconnected_port_checks(bundle: dict[str, Any]) -> list[ValidationCheck]:
                         "connected edge in the bundle publish sends, and the platform "
                         "refuses an unconnected port. Connect it with an edge in "
                         "orchestration.yaml, or remove it from the component if it has "
-                        "nothing to connect to."
+                        "nothing to connect to." + _stacked_out_hint(component, port)
                     ),
                 )
             )
     return checks
+
+
+def _stacked_out_hint(component: dict[str, Any], port: dict[str, Any]) -> str:
+    """For an AGENT/FSM ``out`` port: what the port is for and where the mainflow goes."""
+    category = str(component.get("category") or "").upper()
+    if category not in ("AGENT", "FSM") or str(port.get("port_type") or "").lower() != "out":
+        return ""
+    return (
+        f" A declared {category} out port is for stacked (hierarchical) AGENT/FSM "
+        "reasoning only and never carries the mainflow: if this port was meant to "
+        "continue the mainflow, delete it, put its response_data on the in port, and "
+        "set config.mainflow_target_node_ref on the node to the next mainflow node."
+    )

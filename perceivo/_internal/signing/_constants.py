@@ -91,7 +91,7 @@ ENV_KEY_ID = "PERCEIVO_KEY_ID"
 #: ⭐ This variable holds the secret **as it was disclosed** — 64 lowercase hex
 #: characters — because that is the only spelling a shell can carry, and it is
 #: what an operator pastes. It is *not* the HMAC key; the key is the 32 bytes it
-#: decodes to. :func:`perceivo._internal.signing.signer._secret_bytes` performs that
+#: decodes to. :func:`perceivo._internal.signing._secret.secret_to_key_bytes` performs that
 #: decode, so an export of the disclosed value is correct as-is. A trailing
 #: newline from ``$(cat secret.txt)`` is tolerated.
 ENV_SIGNING_SECRET = "PERCEIVO_SIGNING_SECRET"

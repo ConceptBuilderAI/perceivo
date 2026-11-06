@@ -61,6 +61,11 @@ class RunRecorder:
         self.record = record
         self._saw_error = False
 
+    @property
+    def runs_dir(self) -> Path:
+        """The ``<home>/runs/`` directory this run's record is written to."""
+        return Path(self._history._dir)
+
     def on_event(self, event: ExecutionEvent) -> None:
         if event.event_type is EventType.ERROR:
             self._saw_error = True
@@ -68,9 +73,14 @@ class RunRecorder:
 
     def finish(self, result: ExecutionResult) -> None:
         """Emit the closing events and write the record."""
-        if not result.success and not self._saw_error:
+        parked = getattr(result, "status", None) == "pending_review"
+        if not result.success and not self._saw_error and not parked:
             emit(ExecutionEvent.error(result.error or "Run failed"))
-        emit(ExecutionEvent.complete(success=result.success, data={_RUN_ID: self.record.run_id}))
+        data: dict[str, Any] = {_RUN_ID: self.record.run_id}
+        if parked:
+            # A parked run is not an error: it waits for ``perceivo run --resume``.
+            data["status"] = "pending_review"
+        emit(ExecutionEvent.complete(success=result.success, data=data))
         self._history.complete_run(
             self.record,
             success=result.success,

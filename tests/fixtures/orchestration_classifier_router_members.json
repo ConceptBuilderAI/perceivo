@@ -1,0 +1,1728 @@
+{
+ "members": [
+  {
+   "components": {
+    "comp_1": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "END",
+     "config": {
+      "detected_endpoints": [],
+      "icon": {
+       "type": "lucide",
+       "value": "square"
+      },
+      "is_generic_end": true,
+      "output_parameters": {
+       "declarations": [],
+       "values": {}
+      }
+     },
+     "description": "Capability end component that passes through TEXT artifact and extracts token metadata.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: text\n  artifact_type_output: json\n  response_data: &id001\n    tokens_in:\n      type: integer\n      required: false\n    tokens_out:\n      type: integer\n      required: false\n  request_data:\n    tokens_in:\n      type: integer\n      required: false\n    tokens_out:\n      type: integer\n      required: false\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data: *id001\ninput_parameters: []\n",
+     "name": "Chatbot End",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "text",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "IN",
+       "key": "input",
+       "label": "Input",
+       "multi_artifact": false,
+       "port_type": "in",
+       "post_tool_contract": null,
+       "request_data_schema": null,
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      },
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "OUT",
+       "key": "external_output",
+       "label": "External Output",
+       "multi_artifact": false,
+       "port_type": "external_out",
+       "post_tool_contract": null,
+       "request_data_schema": null,
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "\nimport perceivo\n\n\n@perceivo.end\nasync def chatbot_end(input: perceivo.primitives.EndInput) -> perceivo.primitives.EndOutput:\n    rd = input.response_data or {}\n    return perceivo.primitives.EndOutput(\n        artifact=input.artifact,\n        response_data={\n            \"tokens_in\": rd.get(\"tokens_in\", 0),\n            \"tokens_out\": rd.get(\"tokens_out\", 0),\n        },\n    )\n",
+     "short_description": null,
+     "tags": [],
+     "template_source_id": null
+    },
+    "comp_10": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "START",
+     "config": {
+      "detected_endpoints": [],
+      "extension_id": "00000000-0000-0000-0004-000000000001",
+      "input_parameters": {
+       "declarations": [
+        {
+         "label": "User Prompt",
+         "name": "user_prompt",
+         "type": "text_long"
+        }
+       ]
+      },
+      "is_generic_start": true,
+      "port_order": [
+       "external_input",
+       "output"
+      ]
+     },
+     "description": "Passthrough start component. Define the input contract directly in the Inspector \u2014 no code required.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\n  request_data:\n    user_prompt: string (optional) - The user's question.\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded\n    from the run''s own data, whose fields are supplied by the orchestration at run\n    time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
+     "name": "Generic Start",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {
+        "properties": {
+         "user_prompt": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "direction": "IN",
+       "key": "external_input",
+       "label": "External Input",
+       "multi_artifact": false,
+       "port_type": "external_in",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "user_prompt": {
+         "required": false,
+         "type": "string"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      },
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {
+        "properties": {
+         "user_prompt": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "direction": "OUT",
+       "key": "output",
+       "label": "Output",
+       "multi_artifact": false,
+       "port_type": "out",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "user_prompt": {
+         "required": false,
+         "type": "string"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "ENTRY_CLASS = \"GenericStart\"\n\nimport perceivo\n\n\nclass GenericStart(perceivo.primitives.Start):\n    async def start(self, input: perceivo.primitives.StartInput) -> perceivo.primitives.StartOutput:\n        return perceivo.primitives.StartOutput(\n            artifact=input.artifact,\n            response_data=input.request_data or {},\n        )\n",
+     "short_description": null,
+     "tags": [],
+     "template_source_id": null
+    },
+    "comp_2": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "ADAPTER",
+     "config": {
+      "detected_endpoints": [],
+      "input_parameters": {
+       "declarations": [
+        {
+         "default": "state_2",
+         "label": "Response State",
+         "name": "response_state",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.response",
+         "label": "Response Path",
+         "name": "response_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_in",
+         "label": "Tokens In Path",
+         "name": "tokens_in_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_out",
+         "label": "Tokens Out Path",
+         "name": "tokens_out_path",
+         "type": "text"
+        }
+       ],
+       "values": {}
+      }
+     },
+     "description": "Extracts the LLM response text and token counts from the Sequential Executor's namespaced output and produces a TEXT artifact.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: adapter\nname: LLM Response Adapter\ndescription: >\n  Extracts the final answer text and token counts from the Sequential\n  Executor's namespaced output and emits the text as a TEXT artifact for the\n  End component. Raises when no answer text resolves at any candidate path.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: text\n  request_data_contract: dynamic\n  request_data_contract_reason: >-\n    The request_data key read is the executor state named by the\n    `response_state` parameter (default state_2), walked by the dotted\n    `response_path`, `tokens_in_path` and `tokens_out_path` parameters, with a\n    fixed fallback to a top-level `branch_response` (the router's rejection\n    shape). The consumed keys are chosen by instance configuration.\n  response_data:\n    tokens_in:\n      type: integer\n      required: true\n      description: Input tokens resolved at tokens_in_path under response_state, 0 when absent.\n    tokens_out:\n      type: integer\n      required: true\n      description: Output tokens resolved at tokens_out_path under response_state, 0 when absent.\ninput_parameters:\n- name: response_state\n  type: text\n  label: Response State\n  default: state_2\n  description: The executor state whose output holds the final response.\n- name: response_path\n  type: text\n  label: Response Path\n  default: branch_response.response\n  description: Dot-separated path to the response text within that state.\n- name: tokens_in_path\n  type: text\n  label: Tokens In Path\n  default: branch_response.tokens_in\n  description: Dot-separated path to tokens_in within that state.\n- name: tokens_out_path\n  type: text\n  label: Tokens Out Path\n  default: branch_response.tokens_out\n  description: Dot-separated path to tokens_out within that state.\n",
+     "name": "LLM Response Adapter",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "optional(json)",
+       "artifact_type_output": "text",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "IN",
+       "key": "input",
+       "label": "Input",
+       "multi_artifact": false,
+       "port_type": "in",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "input": {
+         "required": false,
+         "type": "object"
+        },
+        "state_1": {
+         "required": false,
+         "type": "object"
+        },
+        "state_2": {
+         "required": false,
+         "type": "object"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "\n\"\"\"\nLLM Response Adapter\n\nExtracts the LLM response text and token counts from the Sequential Executor's\nnamespaced output and produces a TEXT artifact suitable for the End component.\n\nExpects the SE output structure:\n  {input: {...}, state_1: {...}, state_2: {...}}\nwhere state_2 is a Conditional Router returning:\n  {routed_to, match_reason, branch_response: {response, tokens_in, tokens_out, ...}}\n\nA configured path that MISSES is an error, not an empty answer. The path names\nthe success branch; a refused prompt is published by the router's rejection\nbranch instead, so the adapter tries that shape too and RAISES when neither\ncarries text. Emitting \"\" made a blocked prompt indistinguishable from a real\nreply -- a COMPLETED run with a 0-byte artifact.\n\nConfigurable fields:\n  response_state: which SE state contains the final response (default: state_2)\n  response_path: dot-separated path to the response text within the state\n    (default: branch_response.response)\n  tokens_in_path: dot-separated path to tokens_in (default: branch_response.tokens_in)\n  tokens_out_path: dot-separated path to tokens_out (default: branch_response.tokens_out)\n\n@extension_type: adapter\n\n@input_ports:\n  - port_name: input\n    port_type: in\n\n@output_ports:\n  - port_name: output\n    port_type: state\n\n@input_parameters:\n  - name: response_state\n    type: text\n    label: Response State\n    default: \"state_2\"\n  - name: response_path\n    type: text\n    label: Response Path\n    default: \"branch_response.response\"\n  - name: tokens_in_path\n    type: text\n    label: Tokens In Path\n    default: \"branch_response.tokens_in\"\n  - name: tokens_out_path\n    type: text\n    label: Tokens Out Path\n    default: \"branch_response.tokens_out\"\n\"\"\"\n\nENTRY_CLASS = \"LLMResponseAdapter\"\n\nimport perceivo\n\n\ndef _resolve_path(data, path):\n    \"\"\"Walk a dot-separated path into a nested dict.\"\"\"\n    current = data\n    for key in path.split(\".\"):\n        if isinstance(current, dict):\n            current = current.get(key)\n        else:\n            return None\n    return current\n\n\nclass LLMResponseAdapter(perceivo.primitives.Adapter):\n\n    async def run(self, input: perceivo.primitives.AdapterInput) -> perceivo.primitives.AdapterOutput:\n        rd = input.request_data or {}\n\n        response_state = perceivo.params.get(\"response_state\", \"state_2\")\n        response_path = perceivo.params.get(\"response_path\", \"branch_response.response\")\n        tokens_in_path = perceivo.params.get(\"tokens_in_path\", \"branch_response.tokens_in\")\n        tokens_out_path = perceivo.params.get(\"tokens_out_path\", \"branch_response.tokens_out\")\n\n        state_data = rd.get(response_state, {})\n        if not isinstance(state_data, dict):\n            state_data = {}\n\n        # The configured path is the SUCCESS path, and it is the only one a\n        # member's config can name. Both members hand this adapter the\n        # Sequential Executor's namespaced output, so response_state is the\n        # state holding the Conditional Router's result and the path below it\n        # differs per arm: the Plain member answers at\n        # branch_response.response, and the RAG member answers at\n        # branch_response.state_3.response, one executor deeper because the\n        # router's safe branch is itself a Sequential Executor.\n        #\n        # A REFUSED prompt never travels either path. The router's rejection\n        # branch publishes its message at branch_response.response with no\n        # executor state beneath it, which is why that shape is tried under\n        # response_state as well -- a refusal is an ANSWER here, not a miss.\n        # This adapter used to substitute \"\" when nothing resolved, producing a\n        # COMPLETED run with a 0-byte artifact: the exact shape a blocked prompt\n        # must never be reported as. It raises instead.\n        candidates = [\n            (response_state, response_path),\n            (response_state, \"branch_response.response\"),\n            (response_state, \"response\"),\n            (\"branch_response\", \"response\"),\n            (\"branch_response\", response_path),\n        ]\n        response_text = \"\"\n        resolved_from = None\n        for state_key, path in candidates:\n            container = rd.get(state_key)\n            if not isinstance(container, dict):\n                continue\n            value = _resolve_path(container, path)\n            if value is not None and str(value).strip():\n                response_text = str(value)\n                resolved_from = state_key + \".\" + path\n                break\n\n        if not response_text.strip():\n            # Loud, not empty. An adapter that cannot find an answer has not\n            # produced one, and a green COMPLETED carrying nothing is worse\n            # than a failure: nothing downstream can tell it from a real reply.\n            raise RuntimeError(\n                \"LLM_RESPONSE_ADAPTER_EMPTY: no response text at any of \"\n                + \", \".join(s + \".\" + p for s, p in candidates)\n            )\n\n        tokens_in = _resolve_path(state_data, tokens_in_path)\n        if tokens_in is None:\n            tokens_in = 0\n        tokens_in = int(tokens_in)\n\n        tokens_out = _resolve_path(state_data, tokens_out_path)\n        if tokens_out is None:\n            tokens_out = 0\n        tokens_out = int(tokens_out)\n\n        perceivo.log.info(\n            f\"LLMResponseAdapter: state={response_state}, \"\n            f\"resolved_from={resolved_from}, \"\n            f\"response_len={len(response_text)}, \"\n            f\"tokens_in={tokens_in}, tokens_out={tokens_out}\"\n        )\n\n        return perceivo.primitives.AdapterOutput(\n            artifact=perceivo.primitives.Artifact(\n                type=perceivo.primitives.ArtifactType.TEXT,\n                data=response_text,\n                mime_type=\"text/plain\",\n            ),\n            response_data={\n                \"tokens_in\": tokens_in,\n                \"tokens_out\": tokens_out,\n            },\n        )\n",
+     "short_description": null,
+     "tags": [
+      "adapter",
+      "llm",
+      "response-extractor"
+     ],
+     "template_source_id": null
+    }
+   },
+   "edges": [
+    {
+     "edge_kind": "MAINFLOW",
+     "source_port_index": 0,
+     "target_port_index": 1
+    }
+   ],
+   "export_type": "orchestration",
+   "export_version": "1.0",
+   "new_name": "Company Policy Chatbot - Plain",
+   "nodes": [
+    {
+     "component_ref": "comp_1",
+     "config": {
+      "extension_id": "0ac148ed-a1fb-452e-8e23-9b897da0d238",
+      "is_generic_end": true,
+      "is_prebuilt": true,
+      "is_template": true,
+      "output_parameters": {
+       "declarations": [],
+       "values": {}
+      }
+     },
+     "local_id": "node_2",
+     "name": "Chatbot End",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 1379.0,
+      "y": 36.0
+     }
+    },
+    {
+     "component_ref": "comp_2",
+     "config": {
+      "extension_id": "14c46f2b-d22e-407d-b0a5-6201c764df73",
+      "input_parameters": {
+       "declarations": [
+        {
+         "default": "state_2",
+         "label": "Response State",
+         "name": "response_state",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.response",
+         "label": "Response Path",
+         "name": "response_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_in",
+         "label": "Tokens In Path",
+         "name": "tokens_in_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_out",
+         "label": "Tokens Out Path",
+         "name": "tokens_out_path",
+         "type": "text"
+        }
+       ],
+       "values": {
+        "response_path": "branch_response.response",
+        "response_state": "state_2",
+        "tokens_in_path": "branch_response.tokens_in",
+        "tokens_out_path": "branch_response.tokens_out"
+       }
+      },
+      "mainflow_target_node_ref": "node_2",
+      "port_sides": {
+       "": "left"
+      }
+     },
+     "local_id": "node_9",
+     "name": "LLM Response Adapter",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 1695.0,
+      "y": 20.0
+     }
+    },
+    {
+     "component_ref": "comp_10",
+     "config": {
+      "extension_id": "e328e64a-c3d2-4904-87f9-66c9754cf8df",
+      "input_parameters": {
+       "declarations": [
+        {
+         "label": "User Prompt",
+         "name": "user_prompt",
+         "type": "text_long"
+        }
+       ]
+      },
+      "is_generic_start": true,
+      "is_prebuilt": true,
+      "is_template": true
+     },
+     "local_id": "node_10",
+     "name": "Generic Start",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 50.0,
+      "y": 236.0
+     }
+    }
+   ],
+   "orchestration": {
+    "additional_packages": [],
+    "description": "Scoring test: Prompt Shield -> Router -> (LLM Request | Rejection). No RAG. Uses Sequential Executor with flat accumulation.",
+    "disable_intermediate_snapshots": false,
+    "name": "Company Policy Chatbot - Plain",
+    "requires_gpu": false,
+    "runtime_config": {
+     "autoscale_enabled": true,
+     "cpu_limit": "1000m",
+     "cpu_request": "500m",
+     "gpu_limit": "0",
+     "gpu_request": "0",
+     "max_replicas": 3,
+     "memory_limit": "2Gi",
+     "memory_request": "512Mi",
+     "min_replicas": 1
+    },
+    "tags": []
+   },
+   "orchestrations": {},
+   "ports": [
+    {
+     "alias": null,
+     "component_port_direction": "OUT",
+     "component_port_key": "output",
+     "effective_contract": null,
+     "node_ref": "node_10"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "input",
+     "effective_contract": null,
+     "node_ref": "node_9"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "external_input",
+     "effective_contract": null,
+     "node_ref": "node_10"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "OUT",
+     "component_port_key": "external_output",
+     "effective_contract": null,
+     "node_ref": "node_2"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "input",
+     "effective_contract": null,
+     "node_ref": "node_2"
+    }
+   ],
+   "secrets_required": []
+  },
+  {
+   "components": {
+    "comp_12": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "END",
+     "config": {
+      "detected_endpoints": [],
+      "icon": {
+       "type": "lucide",
+       "value": "square"
+      },
+      "is_generic_end": true,
+      "output_parameters": {
+       "declarations": [],
+       "values": {}
+      }
+     },
+     "description": "Capability end component that passes through TEXT artifact and extracts token metadata.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: text\n  artifact_type_output: json\n  response_data: &id001\n    tokens_in:\n      type: integer\n      required: false\n    tokens_out:\n      type: integer\n      required: false\n  request_data:\n    tokens_in:\n      type: integer\n      required: false\n    tokens_out:\n      type: integer\n      required: false\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data: *id001\ninput_parameters: []\n",
+     "name": "Chatbot End",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "text",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "IN",
+       "key": "input",
+       "label": "Input",
+       "multi_artifact": false,
+       "port_type": "in",
+       "post_tool_contract": null,
+       "request_data_schema": null,
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      },
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "OUT",
+       "key": "external_output",
+       "label": "External Output",
+       "multi_artifact": false,
+       "port_type": "external_out",
+       "post_tool_contract": null,
+       "request_data_schema": null,
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "\nimport perceivo\n\n\n@perceivo.end\nasync def chatbot_end(input: perceivo.primitives.EndInput) -> perceivo.primitives.EndOutput:\n    rd = input.response_data or {}\n    return perceivo.primitives.EndOutput(\n        artifact=input.artifact,\n        response_data={\n            \"tokens_in\": rd.get(\"tokens_in\", 0),\n            \"tokens_out\": rd.get(\"tokens_out\", 0),\n        },\n    )\n",
+     "short_description": null,
+     "tags": [],
+     "template_source_id": null
+    },
+    "comp_7": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "ADAPTER",
+     "config": {
+      "detected_endpoints": [],
+      "input_parameters": {
+       "declarations": [
+        {
+         "default": "state_2",
+         "label": "Response State",
+         "name": "response_state",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.response",
+         "label": "Response Path",
+         "name": "response_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_in",
+         "label": "Tokens In Path",
+         "name": "tokens_in_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_out",
+         "label": "Tokens Out Path",
+         "name": "tokens_out_path",
+         "type": "text"
+        }
+       ],
+       "values": {}
+      }
+     },
+     "description": "Extracts the LLM response text and token counts from the Sequential Executor's namespaced output and produces a TEXT artifact.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: adapter\nname: LLM Response Adapter\ndescription: >\n  Extracts the final answer text and token counts from the Sequential\n  Executor's namespaced output and emits the text as a TEXT artifact for the\n  End component. Raises when no answer text resolves at any candidate path.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: text\n  request_data_contract: dynamic\n  request_data_contract_reason: >-\n    The request_data key read is the executor state named by the\n    `response_state` parameter (default state_2), walked by the dotted\n    `response_path`, `tokens_in_path` and `tokens_out_path` parameters, with a\n    fixed fallback to a top-level `branch_response` (the router's rejection\n    shape). The consumed keys are chosen by instance configuration.\n  response_data:\n    tokens_in:\n      type: integer\n      required: true\n      description: Input tokens resolved at tokens_in_path under response_state, 0 when absent.\n    tokens_out:\n      type: integer\n      required: true\n      description: Output tokens resolved at tokens_out_path under response_state, 0 when absent.\ninput_parameters:\n- name: response_state\n  type: text\n  label: Response State\n  default: state_2\n  description: The executor state whose output holds the final response.\n- name: response_path\n  type: text\n  label: Response Path\n  default: branch_response.response\n  description: Dot-separated path to the response text within that state.\n- name: tokens_in_path\n  type: text\n  label: Tokens In Path\n  default: branch_response.tokens_in\n  description: Dot-separated path to tokens_in within that state.\n- name: tokens_out_path\n  type: text\n  label: Tokens Out Path\n  default: branch_response.tokens_out\n  description: Dot-separated path to tokens_out within that state.\n",
+     "name": "LLM Response Adapter",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "optional(json)",
+       "artifact_type_output": "text",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {},
+       "direction": "IN",
+       "key": "input",
+       "label": "Input",
+       "multi_artifact": false,
+       "port_type": "in",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "input": {
+         "required": false,
+         "type": "object"
+        },
+        "state_1": {
+         "required": false,
+         "type": "object"
+        },
+        "state_2": {
+         "required": false,
+         "type": "object"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "\n\"\"\"\nLLM Response Adapter\n\nExtracts the LLM response text and token counts from the Sequential Executor's\nnamespaced output and produces a TEXT artifact suitable for the End component.\n\nExpects the SE output structure:\n  {input: {...}, state_1: {...}, state_2: {...}}\nwhere state_2 is a Conditional Router returning:\n  {routed_to, match_reason, branch_response: {response, tokens_in, tokens_out, ...}}\n\nA configured path that MISSES is an error, not an empty answer. The path names\nthe success branch; a refused prompt is published by the router's rejection\nbranch instead, so the adapter tries that shape too and RAISES when neither\ncarries text. Emitting \"\" made a blocked prompt indistinguishable from a real\nreply -- a COMPLETED run with a 0-byte artifact.\n\nConfigurable fields:\n  response_state: which SE state contains the final response (default: state_2)\n  response_path: dot-separated path to the response text within the state\n    (default: branch_response.response)\n  tokens_in_path: dot-separated path to tokens_in (default: branch_response.tokens_in)\n  tokens_out_path: dot-separated path to tokens_out (default: branch_response.tokens_out)\n\n@extension_type: adapter\n\n@input_ports:\n  - port_name: input\n    port_type: in\n\n@output_ports:\n  - port_name: output\n    port_type: state\n\n@input_parameters:\n  - name: response_state\n    type: text\n    label: Response State\n    default: \"state_2\"\n  - name: response_path\n    type: text\n    label: Response Path\n    default: \"branch_response.response\"\n  - name: tokens_in_path\n    type: text\n    label: Tokens In Path\n    default: \"branch_response.tokens_in\"\n  - name: tokens_out_path\n    type: text\n    label: Tokens Out Path\n    default: \"branch_response.tokens_out\"\n\"\"\"\n\nENTRY_CLASS = \"LLMResponseAdapter\"\n\nimport perceivo\n\n\ndef _resolve_path(data, path):\n    \"\"\"Walk a dot-separated path into a nested dict.\"\"\"\n    current = data\n    for key in path.split(\".\"):\n        if isinstance(current, dict):\n            current = current.get(key)\n        else:\n            return None\n    return current\n\n\nclass LLMResponseAdapter(perceivo.primitives.Adapter):\n\n    async def run(self, input: perceivo.primitives.AdapterInput) -> perceivo.primitives.AdapterOutput:\n        rd = input.request_data or {}\n\n        response_state = perceivo.params.get(\"response_state\", \"state_2\")\n        response_path = perceivo.params.get(\"response_path\", \"branch_response.response\")\n        tokens_in_path = perceivo.params.get(\"tokens_in_path\", \"branch_response.tokens_in\")\n        tokens_out_path = perceivo.params.get(\"tokens_out_path\", \"branch_response.tokens_out\")\n\n        state_data = rd.get(response_state, {})\n        if not isinstance(state_data, dict):\n            state_data = {}\n\n        # The configured path is the SUCCESS path, and it is the only one a\n        # member's config can name. Both members hand this adapter the\n        # Sequential Executor's namespaced output, so response_state is the\n        # state holding the Conditional Router's result and the path below it\n        # differs per arm: the Plain member answers at\n        # branch_response.response, and the RAG member answers at\n        # branch_response.state_3.response, one executor deeper because the\n        # router's safe branch is itself a Sequential Executor.\n        #\n        # A REFUSED prompt never travels either path. The router's rejection\n        # branch publishes its message at branch_response.response with no\n        # executor state beneath it, which is why that shape is tried under\n        # response_state as well -- a refusal is an ANSWER here, not a miss.\n        # This adapter used to substitute \"\" when nothing resolved, producing a\n        # COMPLETED run with a 0-byte artifact: the exact shape a blocked prompt\n        # must never be reported as. It raises instead.\n        candidates = [\n            (response_state, response_path),\n            (response_state, \"branch_response.response\"),\n            (response_state, \"response\"),\n            (\"branch_response\", \"response\"),\n            (\"branch_response\", response_path),\n        ]\n        response_text = \"\"\n        resolved_from = None\n        for state_key, path in candidates:\n            container = rd.get(state_key)\n            if not isinstance(container, dict):\n                continue\n            value = _resolve_path(container, path)\n            if value is not None and str(value).strip():\n                response_text = str(value)\n                resolved_from = state_key + \".\" + path\n                break\n\n        if not response_text.strip():\n            # Loud, not empty. An adapter that cannot find an answer has not\n            # produced one, and a green COMPLETED carrying nothing is worse\n            # than a failure: nothing downstream can tell it from a real reply.\n            raise RuntimeError(\n                \"LLM_RESPONSE_ADAPTER_EMPTY: no response text at any of \"\n                + \", \".join(s + \".\" + p for s, p in candidates)\n            )\n\n        tokens_in = _resolve_path(state_data, tokens_in_path)\n        if tokens_in is None:\n            tokens_in = 0\n        tokens_in = int(tokens_in)\n\n        tokens_out = _resolve_path(state_data, tokens_out_path)\n        if tokens_out is None:\n            tokens_out = 0\n        tokens_out = int(tokens_out)\n\n        perceivo.log.info(\n            f\"LLMResponseAdapter: state={response_state}, \"\n            f\"resolved_from={resolved_from}, \"\n            f\"response_len={len(response_text)}, \"\n            f\"tokens_in={tokens_in}, tokens_out={tokens_out}\"\n        )\n\n        return perceivo.primitives.AdapterOutput(\n            artifact=perceivo.primitives.Artifact(\n                type=perceivo.primitives.ArtifactType.TEXT,\n                data=response_text,\n                mime_type=\"text/plain\",\n            ),\n            response_data={\n                \"tokens_in\": tokens_in,\n                \"tokens_out\": tokens_out,\n            },\n        )\n",
+     "short_description": null,
+     "tags": [
+      "adapter",
+      "llm",
+      "response-extractor"
+     ],
+     "template_source_id": null
+    },
+    "comp_8": {
+     "additional_packages": null,
+     "artifact_type_input": null,
+     "artifact_type_output": null,
+     "category": "START",
+     "config": {
+      "detected_endpoints": [],
+      "extension_id": "00000000-0000-0000-0004-000000000001",
+      "input_parameters": {
+       "declarations": [
+        {
+         "label": "User Prompt",
+         "name": "user_prompt",
+         "type": "text_long"
+        }
+       ]
+      },
+      "is_generic_start": true,
+      "port_order": [
+       "external_input",
+       "output"
+      ]
+     },
+     "description": "Passthrough start component. Define the input contract directly in the Inspector \u2014 no code required.",
+     "fsm_states": [],
+     "is_prebuilt_reference": false,
+     "is_template_clone": false,
+     "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\n  request_data:\n    user_prompt: string (optional) - The user's question.\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded\n    from the run''s own data, whose fields are supplied by the orchestration at run\n    time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
+     "name": "Generic Start",
+     "ports": [
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {
+        "properties": {
+         "user_prompt": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "direction": "IN",
+       "key": "external_input",
+       "label": "External Input",
+       "multi_artifact": false,
+       "port_type": "external_in",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "user_prompt": {
+         "required": false,
+         "type": "string"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      },
+      {
+       "allowed_states": null,
+       "artifact_input_schema": null,
+       "artifact_output_schema": null,
+       "artifact_type_constraint": null,
+       "artifact_type_input": "json",
+       "artifact_type_output": "json",
+       "artifact_types": null,
+       "base_schema": null,
+       "contract": {
+        "properties": {
+         "user_prompt": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "direction": "OUT",
+       "key": "output",
+       "label": "Output",
+       "multi_artifact": false,
+       "port_type": "out",
+       "post_tool_contract": null,
+       "request_data_schema": {
+        "user_prompt": {
+         "required": false,
+         "type": "string"
+        }
+       },
+       "response_data_contract": null,
+       "response_data_passthrough": null,
+       "response_data_passthrough_except": null,
+       "response_data_schema": null,
+       "tool_call": false
+      }
+     ],
+     "prebuilt_asset_id": null,
+     "requires_gpu": false,
+     "script": "ENTRY_CLASS = \"GenericStart\"\n\nimport perceivo\n\n\nclass GenericStart(perceivo.primitives.Start):\n    async def start(self, input: perceivo.primitives.StartInput) -> perceivo.primitives.StartOutput:\n        return perceivo.primitives.StartOutput(\n            artifact=input.artifact,\n            response_data=input.request_data or {},\n        )\n",
+     "short_description": null,
+     "tags": [],
+     "template_source_id": null
+    }
+   },
+   "edges": [
+    {
+     "edge_kind": "MAINFLOW",
+     "source_port_index": 0,
+     "target_port_index": 3
+    }
+   ],
+   "export_type": "orchestration",
+   "export_version": "1.0",
+   "new_name": "Company Policy Chatbot - RAG",
+   "nodes": [
+    {
+     "component_ref": "comp_12",
+     "config": {
+      "extension_id": "db046744-2bb7-4cff-89a8-81a99bb47108",
+      "is_generic_end": true,
+      "is_prebuilt": true,
+      "is_template": true,
+      "output_parameters": {
+       "declarations": [],
+       "values": {}
+      }
+     },
+     "local_id": "node_9",
+     "name": "Chatbot End",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 1310.0,
+      "y": 436.0
+     }
+    },
+    {
+     "component_ref": "comp_7",
+     "config": {
+      "extension_id": "80a96671-8dff-4f0a-ba06-da628d4e7455",
+      "input_parameters": {
+       "declarations": [
+        {
+         "default": "state_2",
+         "label": "Response State",
+         "name": "response_state",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.response",
+         "label": "Response Path",
+         "name": "response_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_in",
+         "label": "Tokens In Path",
+         "name": "tokens_in_path",
+         "type": "text"
+        },
+        {
+         "default": "branch_response.tokens_out",
+         "label": "Tokens Out Path",
+         "name": "tokens_out_path",
+         "type": "text"
+        }
+       ],
+       "values": {
+        "response_path": "branch_response.state_3.response",
+        "response_state": "state_2",
+        "tokens_in_path": "branch_response.state_3.tokens_in",
+        "tokens_out_path": "branch_response.state_3.tokens_out"
+       }
+      },
+      "mainflow_target_node_ref": "node_9",
+      "port_sides": {
+       "": "left"
+      }
+     },
+     "local_id": "node_11",
+     "name": "LLM Response Adapter",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 726.0,
+      "y": 620.0
+     }
+    },
+    {
+     "component_ref": "comp_8",
+     "config": {
+      "extension_id": "865bdb0c-643b-47fb-b518-a42963a71a85",
+      "input_parameters": {
+       "declarations": [
+        {
+         "label": "User Prompt",
+         "name": "user_prompt",
+         "type": "text_long"
+        }
+       ]
+      },
+      "is_generic_start": true,
+      "is_prebuilt": true
+     },
+     "local_id": "node_12",
+     "name": "Generic Start",
+     "orchestration_asset_id": null,
+     "position": {
+      "x": 50.0,
+      "y": 236.0
+     }
+    }
+   ],
+   "orchestration": {
+    "additional_packages": [],
+    "description": "Answers policy questions using RAG (retrieval from Milvus). Includes Prompt Shield safety gate.",
+    "disable_intermediate_snapshots": false,
+    "name": "Company Policy Chatbot - RAG",
+    "requires_gpu": false,
+    "runtime_config": {
+     "autoscale_enabled": true,
+     "cpu_limit": "1000m",
+     "cpu_request": "500m",
+     "gpu_limit": "0",
+     "gpu_request": "0",
+     "max_replicas": 3,
+     "memory_limit": "2Gi",
+     "memory_request": "512Mi",
+     "min_replicas": 1
+    },
+    "tags": []
+   },
+   "orchestrations": {},
+   "ports": [
+    {
+     "alias": null,
+     "component_port_direction": "OUT",
+     "component_port_key": "output",
+     "effective_contract": null,
+     "node_ref": "node_12"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "OUT",
+     "component_port_key": "external_output",
+     "effective_contract": null,
+     "node_ref": "node_9"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "input",
+     "effective_contract": null,
+     "node_ref": "node_9"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "input",
+     "effective_contract": null,
+     "node_ref": "node_11"
+    },
+    {
+     "alias": null,
+     "component_port_direction": "IN",
+     "component_port_key": "external_input",
+     "effective_contract": null,
+     "node_ref": "node_12"
+    }
+   ],
+   "secrets_required": []
+  }
+ ],
+ "router": {
+  "components": {
+   "comp_classify": {
+    "additional_packages": null,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "category": "TOOL",
+    "config": {
+     "detected_endpoints": []
+    },
+    "description": "Calls inference endpoint to predict which orchestration should handle a given user prompt",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: tool\nname: Classify Tool\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    user_prompt:\n      type: string\n      required: false\n      description: The prompt to classify.\n    question:\n      type: string\n      required: false\n      description: Accepted in place of user_prompt.\n    message:\n      type: string\n      required: false\n      description: Accepted in place of user_prompt or question.\n  response_data:\n    predicted_orchestration_id:\n      type: string\n      required: true\n      description: The member the router must invoke.\n    confidence:\n      type: float\n      required: true\n      description: Model confidence in the prediction.\n    class_probabilities:\n      type: object\n      required: true\n      description: Per-class probabilities from the model.\n    features_used:\n      type: object\n      required: true\n      description: Features the model scored.\n    user_prompt:\n      type: string\n      required: true\n      description: The prompt that was classified, echoed on.\n    model_id:\n      type: string\n      required: true\n      description: The champion model that served the prediction.\n",
+    "name": "Classify Tool",
+    "ports": [
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": null,
+      "artifact_type_output": null,
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "IN",
+      "key": "input",
+      "label": null,
+      "multi_artifact": false,
+      "port_type": "in",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "message": {
+        "description": "Accepted in place of user_prompt or question.",
+        "required": false,
+        "type": "string"
+       },
+       "question": {
+        "description": "Accepted in place of user_prompt.",
+        "required": false,
+        "type": "string"
+       },
+       "user_prompt": {
+        "description": "The prompt to classify.",
+        "required": false,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": {
+       "class_probabilities": {
+        "description": "Per-class probabilities from the model.",
+        "required": true,
+        "type": "object"
+       },
+       "confidence": {
+        "description": "Model confidence in the prediction.",
+        "required": true,
+        "type": "float"
+       },
+       "features_used": {
+        "description": "Features the model scored.",
+        "required": true,
+        "type": "object"
+       },
+       "model_id": {
+        "description": "The champion model that served the prediction.",
+        "required": true,
+        "type": "string"
+       },
+       "predicted_orchestration_id": {
+        "description": "The member the router must invoke.",
+        "required": true,
+        "type": "string"
+       },
+       "user_prompt": {
+        "description": "The prompt that was classified, echoed on.",
+        "required": true,
+        "type": "string"
+       }
+      },
+      "tool_call": false
+     }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "\"\"\"\nExecution Graph Classify Tool -- asks the EXECUTION GRAPH CLASSIFIER which of the\ncapability's two arms should answer this prompt.\n\nWHY THIS RAISES INSTEAD OF RETURNING A LOW-CONFIDENCE ANSWER\n------------------------------------------------------------\nThis tool used to absorb every failure and return\n{\"predicted_orchestration_id\": \"unknown\", \"confidence\": 0.0} inside a SUCCESSFUL\nToolOutput. The Conditional Router downstream read \"unknown\" as a legitimate\nno-match and took its default branch -- so a classifier that was unreachable,\nunauthorized, or serving no model still produced a run that answered from one\nfixed arm and reported COMPLETED. The routing decision this capability exists to\nmake was never made, and nothing anywhere said so.\n\nA classification this component could not make is a FAILED classification. It\nraises, the run fails, and the message names the intelligence it could not\nreach. Routing on a guess is the one outcome that must not look like success.\n\nTHE INTELLIGENCE IS NAMED, NOT HARDCODED\n----------------------------------------\nA bundle is exported from one environment and imported into another, and the\nseeder mints a fresh id for every asset it creates -- so an id written in here is\nthe SOURCE environment's id and matches nothing in this one. The\nreference in INTELLIGENCE_ID below is replaced with the id THIS seed run minted;\nsee the platform seed reference resolver. An unresolved reference fails the\nimport rather than shipping a component that cannot work.\n\nDo not quote the reference syntax in prose anywhere in this bundle: the resolver\nsubstitutes over the whole serialized document, so a mention in a comment is\nindistinguishable from a real reference and fails the import.\n\"\"\"\nimport perceivo\n\nENTRY_CLASS = \"ClassifyTool\"\n\nINTELLIGENCE_ID = \"{{intelligence:EXECUTION GRAPH CLASSIFIER}}\"\n\n\nclass ClassifyTool(perceivo.primitives.Tool):\n    async def run(self, input: perceivo.primitives.ToolInput) -> perceivo.primitives.ToolOutput:\n        rd = input.request_data or {}\n        user_prompt = rd.get(\"user_prompt\") or rd.get(\"question\") or rd.get(\"message\") or \"\"\n\n        if not user_prompt:\n            raise RuntimeError(\n                \"ClassifyTool: request_data carries no user_prompt, question or \"\n                \"message, so there is nothing to classify.\"\n            )\n\n        try:\n            result = await perceivo.intelligence.inference.predict(\n                intelligence_id=INTELLIGENCE_ID,\n                features={\"user_prompt\": user_prompt},\n                timeout_seconds=30,\n            )\n        # NOT perceivo.types.PerceivoError. The SDK's inference client lets httpx raise\n        # through: a 403 from the egress broker arrives as httpx.HTTPStatusError,\n        # which is not a PerceivoError subclass, so a narrow arm here is dead code\n        # for the exact failure it was written to describe. Proven on the bench --\n        # a probe with a dead intelligence id failed with the raw httpx traceback\n        # and this message never appeared.\n        #\n        # Broad, and safe because it is broad: every arm re-raises. There is no\n        # path out of here that returns a routing decision this tool did not make.\n        except Exception as exc:\n            raise RuntimeError(\n                \"ClassifyTool: the EXECUTION GRAPH CLASSIFIER (%s) could not serve this \"\n                \"prediction (%s: %s). Note that a soft-deleted intelligence answers 403, \"\n                \"not 404, because authorization resolves before existence -- so check \"\n                \"that this id is live IN THIS ORGANIZATION and has a promoted champion \"\n                \"model, not just that the id looks right.\"\n                % (INTELLIGENCE_ID, type(exc).__name__, exc)\n            ) from exc\n\n        # result.prediction is the model's own output and stays Any in the SDK.\n        # This model nests its payload under \"result\"; indexing rather than .get\n        # means a changed shape fails here instead of quietly becoming a default\n        # that then routes real traffic.\n        pred_result = result.prediction[\"result\"]\n        predicted_orch_id = pred_result[\"predicted_orchestration_id\"]\n        confidence = pred_result[\"confidence\"]\n        class_probs = pred_result.get(\"class_probabilities\", {})\n        features_used = pred_result.get(\"features_used\", {})\n\n        perceivo.log.info(\n            \"ClassifyTool: predicted=%s confidence=%.2f\" % (predicted_orch_id, confidence),\n            class_probabilities=class_probs,\n            model_id=result.model_id,\n        )\n\n        return perceivo.primitives.ToolOutput(\n            response_data={\n                \"predicted_orchestration_id\": str(predicted_orch_id),\n                \"confidence\": float(confidence),\n                \"class_probabilities\": class_probs,\n                \"features_used\": features_used,\n                \"user_prompt\": user_prompt,\n                \"model_id\": result.model_id,\n            },\n        )\n",
+    "short_description": null,
+    "tags": [],
+    "template_source_id": null
+   },
+   "comp_end": {
+    "additional_packages": null,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "category": "END",
+    "config": {
+     "detected_endpoints": [],
+     "is_generic_end": true
+    },
+    "description": "Passthrough end component. Define the output contract directly in the Inspector \u2014 no code required.",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: end\nname: Generic End (Prebuilt)\ndescription: Passthrough end component. Define output contract via Inspector.\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: text\n  artifact_type_output: optional(text)\nexternal_out_port:\n  port_name: external_output\n  port_type: external_out\n  artifact_type_input: text\n  artifact_type_output: optional(text)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded from the\n    run''s own data, whose fields are supplied by the orchestration at run time and cannot be\n    enumerated statically.'\ninput_parameters: []\n",
+    "name": "Generic End",
+    "ports": [
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "text",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "IN",
+      "key": "input",
+      "label": "Input",
+      "multi_artifact": false,
+      "port_type": "in",
+      "post_tool_contract": null,
+      "request_data_schema": null,
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "json",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "OUT",
+      "key": "external_output",
+      "label": "External Output",
+      "multi_artifact": false,
+      "port_type": "external_out",
+      "post_tool_contract": null,
+      "request_data_schema": null,
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "import perceivo\n\n\n@perceivo.end\nasync def generic_end(input: perceivo.primitives.EndInput) -> perceivo.primitives.EndOutput:\n    return perceivo.primitives.EndOutput(\n        artifact=input.artifact,\n        response_data=input.response_data or {},\n    )\n",
+    "short_description": null,
+    "tags": [],
+    "template_source_id": null
+   },
+   "comp_fsm": {
+    "additional_packages": null,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "category": "FSM",
+    "config": {
+     "detected_endpoints": [],
+     "input_parameters": {
+      "declarations": [
+       {
+        "default": "{}",
+        "description": "JSON object mapping each state port to the member orchestration it invokes.",
+        "label": "Routes",
+        "name": "routes",
+        "type": "text_long"
+       }
+      ]
+     }
+    },
+    "description": "Routes each prompt to one member orchestration, on its policy's decision.",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: fsm\nname: Classifier Router\ndescription: 'Routes each prompt to one member orchestration. Asks its policy which state\n  to enter, invokes exactly that state, and publishes the decision and the reason for it.\n\n  '\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: optional(json)\n  artifact_type_output: text\n  request_data_passthrough: true\n  request_data_passthrough_reason: >-\n    The router's inbound request_data (or, when it is empty, the inbound JSON\n    artifact's data) is forwarded unmodified into the state the policy chose,\n    so the routed member receives exactly what the caller sent.\n  request_data:\n    user_prompt:\n      type: string\n      required: false\n      description: The prompt to route. A run without one raises.\n  response_data:\n    routed_to: string - The state the policy chose (rag or plain).\n    reason: string - The policy's transition reason.\n    confidence: float - The classifier's confidence in that choice.\n    tokens_in: integer - Prompt tokens spent by the routed member.\n    tokens_out: integer - Completion tokens spent by the routed member.\n    branch_response: object (optional) - response_data returned by the routed member.\nstate_ports_dispatch: dynamic\nstate_ports_dispatch_reason: >-\n  The state entered is the policy's next_state, checked against the keys of the\n  routes parameter, so the slot invoked is chosen by instance configuration\n  (routes) and the classifier's prediction, not by a literal port name.\nstate_ports:\n- port_name: rag\n  artifact_type_input: text\n  artifact_type_output: json\n  request_data:\n    user_prompt:\n      type: string\n      required: true\n      description: The prompt the caller sent, forwarded unchanged.\n- port_name: plain\n  artifact_type_input: text\n  artifact_type_output: json\n  request_data:\n    user_prompt:\n      type: string\n      required: true\n      description: The prompt the caller sent, forwarded unchanged.\npolicy_ports:\n- port_name: policy\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    user_prompt:\n      type: string\n      required: true\n      description: The prompt to route.\n    routes:\n      type: object\n      required: true\n      description: Map of state port to member orchestration id.\n  response_data:\n    next_state: string - The state to enter.\n    reason: string - Why the policy chose it.\ninput_parameters:\n- name: routes\n  type: text_long\n  label: Routes\n  default: '{}'\n  description: JSON object mapping each state port to the member orchestration it invokes.\n",
+    "name": "Classifier Router",
+    "ports": [
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "optional(json)",
+      "artifact_type_output": "text",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "IN",
+      "key": "input",
+      "label": "Input",
+      "multi_artifact": false,
+      "port_type": "in",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "description": "The prompt to route. A run without one raises.",
+        "required": false,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "none",
+      "artifact_type_output": "none",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "OUT",
+      "key": "policy",
+      "label": "Policy",
+      "multi_artifact": false,
+      "port_type": "policy",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "routes": {
+        "description": "Map of state port to member orchestration id.",
+        "required": true,
+        "type": "object"
+       },
+       "user_prompt": {
+        "description": "The prompt the caller sent, forwarded unchanged.",
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "text",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "OUT",
+      "key": "rag",
+      "label": "rag",
+      "multi_artifact": false,
+      "port_type": "state",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "description": "The prompt the caller sent, forwarded unchanged.",
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "text",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "OUT",
+      "key": "plain",
+      "label": "plain",
+      "multi_artifact": false,
+      "port_type": "state",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "description": "The prompt the caller sent, forwarded unchanged.",
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "\"\"\"\nClassifier Router -- the FSM of the Capabilities series.\n\nIt makes no decision of its own. It hands the prompt and its routes to its policy,\nenters the one state the policy names, and publishes which state that was and the\npolicy's reason for choosing it.\n\nA run that reaches the END without a decision RAISES. This orchestration exists to\nchoose between two members, so a policy answer that names no known state is a\nfailed run, never a silent default.\n\"\"\"\nimport json as _json\n\nimport perceivo\n\n\ndef _routes():\n    raw = perceivo.params.get(\"routes\", \"{}\")\n    routes = _json.loads(raw) if isinstance(raw, str) else raw\n    if not isinstance(routes, dict) or not routes:\n        raise RuntimeError(\"Classifier Router: the routes parameter maps no states\")\n    return routes\n\n\n@perceivo.fsm\nasync def classifier_router(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    data = input.request_data or {}\n    if not data and input.artifact is not None and isinstance(input.artifact.data, dict):\n        data = input.artifact.data\n    user_prompt = data.get(\"user_prompt\") or \"\"\n    routes = _routes()\n\n    decision = await perceivo.flow.invoke(\n        port_name=\"policy\",\n        request_data={\"user_prompt\": user_prompt, \"routes\": routes},\n    )\n    decided = decision.get(\"response_data\", {}) if isinstance(decision, dict) else {}\n    next_state = decided.get(\"next_state\")\n    reason = str(decided.get(\"reason\") or \"\")\n    if next_state not in routes:\n        raise RuntimeError(\n            \"Classifier Router: the policy chose %r, which is not one of %s\"\n            % (next_state, sorted(routes))\n        )\n    perceivo.log.info(\"Transition to %s: %s\" % (next_state, reason), next_state=next_state, reason=reason)\n\n    inbound_artifact = input.artifact if input.artifact is not None else None\n    result = await perceivo.flow.invoke(port_name=next_state, request_data=data, artifact=inbound_artifact)\n    branch = result.get(\"response_data\") if isinstance(result, dict) else None\n    branch = branch if isinstance(branch, dict) else {}\n\n    return perceivo.primitives.FsmOutput(\n        artifact=perceivo.primitives.Artifact(\n            type=perceivo.primitives.ArtifactType.TEXT,\n            data=\"Routed to %s (%s)\" % (next_state, reason),\n            mime_type=\"text/plain\",\n        ),\n        response_data={\n            \"routed_to\": next_state,\n            \"reason\": reason,\n            \"confidence\": decided.get(\"confidence\"),\n            \"tokens_in\": int(branch.get(\"tokens_in\") or 0),\n            \"tokens_out\": int(branch.get(\"tokens_out\") or 0),\n            \"branch_response\": branch,\n        },\n    )\n",
+    "short_description": null,
+    "tags": [],
+    "template_source_id": null
+   },
+   "comp_policy": {
+    "additional_packages": null,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "category": "POLICY",
+    "config": {
+     "detected_endpoints": []
+    },
+    "description": "Asks the trained classifier which member should answer, and returns that state with its reason.",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: policy\nname: Classifier Routing Policy\ndescription: 'Decides which state the Classifier Router enters. Calls its classify tool\n  (the trained EXECUTION GRAPH CLASSIFIER), maps the predicted member orchestration onto a\n  state, and returns that state with its reason.\n\n  '\ninput_ports:\n- port_name: input\n  port_type: in\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    user_prompt: string - The prompt to classify.\n    routes: object - Map of state port to member orchestration id.\n  response_data:\n    next_state: string - The state to enter.\n    reason: string - Why, in words, e.g. classifier rag at p=0.83.\n    confidence: float - The classifier's confidence.\n    predicted_orchestration_id: string - The member the classifier predicted.\ntool_ports:\n- port_name: classify\n  port_type: tool\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    user_prompt:\n      type: string\n      required: true\n      description: The prompt to classify.\n  response_data:\n    predicted_orchestration_id:\n      type: string\n      required: true\n      description: The member orchestration the classifier predicts.\n    confidence:\n      type: float\n      required: true\n      description: Model confidence in the prediction.\npolicy_states:\n- rag\n- plain\n",
+    "name": "Classifier Routing Policy",
+    "ports": [
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "none",
+      "artifact_type_output": "none",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "IN",
+      "key": "input",
+      "label": "Input",
+      "multi_artifact": false,
+      "port_type": "in",
+      "post_tool_contract": null,
+      "request_data_schema": null,
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "none",
+      "artifact_type_output": "none",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {},
+      "direction": "OUT",
+      "key": "classify",
+      "label": "classify",
+      "multi_artifact": false,
+      "port_type": "tool",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "description": "The prompt to classify.",
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "\"\"\"\nClassifier Routing Policy -- the decision of the Capabilities series.\n\nA policy names the next state and gives its reason. This one does not guess: it asks\nits classify tool, the trained EXECUTION GRAPH CLASSIFIER, which member orchestration\nshould answer, and maps that member onto the FSM's state of the same member.\n\nA prediction that matches no route RAISES rather than falling back to a default: a\nrouting decision this policy did not make must never look like one it did.\n\"\"\"\nimport perceivo\n\n\n@perceivo.policy\nasync def classifier_routing_policy(input: perceivo.primitives.PolicyInput) -> perceivo.primitives.PolicyOutput:\n    rd = input.request_data or {}\n    user_prompt = rd.get(\"user_prompt\") or \"\"\n    routes = rd.get(\"routes\") or {}\n    if not user_prompt or not routes:\n        raise RuntimeError(\n            \"Classifier Routing Policy: needs a user_prompt and routes; got user_prompt=%s, routes=%s\"\n            % (bool(user_prompt), bool(routes))\n        )\n\n    result = await perceivo.flow.invoke(port_name=\"classify\", request_data={\"user_prompt\": user_prompt})\n    pred = result.get(\"response_data\", {}) if isinstance(result, dict) else {}\n    predicted = str(pred[\"predicted_orchestration_id\"])\n    confidence = float(pred.get(\"confidence\") or 0.0)\n\n    by_member = {str(member).lower(): state for state, member in routes.items()}\n    state = by_member.get(predicted.lower())\n    if state is None:\n        raise RuntimeError(\n            \"Classifier Routing Policy: the classifier predicted %s, which no route maps (%s)\"\n            % (predicted, sorted(routes))\n        )\n\n    reason = \"classifier: %s, p=%.2f\" % (state, confidence)\n    perceivo.log.info(\"Policy decided %s (%s)\" % (state, reason))\n    return perceivo.primitives.PolicyOutput(\n        next_state=state,\n        response_data={\n            \"next_state\": state,\n            \"reason\": reason,\n            \"confidence\": confidence,\n            \"predicted_orchestration_id\": predicted,\n        },\n    )\n",
+    "short_description": null,
+    "tags": [],
+    "template_source_id": null
+   },
+   "comp_start": {
+    "additional_packages": null,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "category": "START",
+    "config": {
+     "detected_endpoints": [],
+     "extension_id": "23df3c94-d0c9-474e-baa7-07321e21d4e6",
+     "input_parameters": {
+      "declarations": [
+       {
+        "_schema_type": "string",
+        "description": "The user question to classify and route",
+        "label": "User Prompt",
+        "name": "user_prompt",
+        "required": true,
+        "type": "text_long"
+       }
+      ],
+      "values": {
+       "user_prompt": "Enter your question here"
+      }
+     },
+     "is_generic_start": true,
+     "port_order": [
+      "external_input",
+      "output"
+     ]
+    },
+    "description": "Passthrough start component. Define the input contract directly in the Inspector \u2014 no code required.",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: start\nname: Generic Start (Prebuilt)\ndescription: Passthrough start component. Define input contract via Inspector.\ninput_ports:\n- port_name: external_input\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: json\n  request_data:\n    user_prompt: string - The user question to classify and route.\noutput_ports:\n- port_name: output\n  port_type: out\n  artifact_type_input: json\n  artifact_type_output: optional(json)\n  response_data_contract: dynamic\n  response_data_contract_reason: 'Passthrough component: response_data is forwarded\n    from the run''s own data, whose fields are supplied by the orchestration at run\n    time and cannot be enumerated statically.'\ninput_parameters: []\ninput_prompt: Provide the input data for this orchestration.\n",
+    "name": "Generic Start",
+    "ports": [
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "json",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {
+       "properties": {
+        "user_prompt": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "user_prompt"
+       ],
+       "type": "object"
+      },
+      "direction": "IN",
+      "key": "external_input",
+      "label": "External Input",
+      "multi_artifact": false,
+      "port_type": "external_in",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     },
+     {
+      "allowed_states": null,
+      "artifact_input_schema": null,
+      "artifact_output_schema": null,
+      "artifact_type_constraint": null,
+      "artifact_type_input": "json",
+      "artifact_type_output": "json",
+      "artifact_types": null,
+      "base_schema": null,
+      "contract": {
+       "properties": {
+        "user_prompt": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "user_prompt"
+       ],
+       "type": "object"
+      },
+      "direction": "OUT",
+      "key": "output",
+      "label": "Output",
+      "multi_artifact": false,
+      "port_type": "out",
+      "post_tool_contract": null,
+      "request_data_schema": {
+       "user_prompt": {
+        "required": true,
+        "type": "string"
+       }
+      },
+      "response_data_contract": null,
+      "response_data_passthrough": null,
+      "response_data_passthrough_except": null,
+      "response_data_schema": null,
+      "tool_call": false
+     }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "import perceivo\n\n\n@perceivo.start\nasync def generic_start(input: perceivo.primitives.StartInput) -> perceivo.primitives.StartOutput:\n    return perceivo.primitives.StartOutput(\n        artifact=input.artifact,\n        response_data=input.request_data or {},\n    )\n",
+    "short_description": null,
+    "tags": [],
+    "template_source_id": null
+   }
+  },
+  "edges": [
+   {
+    "edge_kind": "MAINFLOW",
+    "source_port_index": 0,
+    "target_port_index": 2
+   },
+   {
+    "edge_kind": "INVOKE",
+    "source_port_index": 3,
+    "target_port_index": 6
+   },
+   {
+    "edge_kind": "INVOKE",
+    "source_port_index": 7,
+    "target_port_index": 8
+   },
+   {
+    "edge_kind": "INVOKE",
+    "source_port_index": 4,
+    "target_port_index": 9
+   },
+   {
+    "edge_kind": "INVOKE",
+    "source_port_index": 5,
+    "target_port_index": 10
+   }
+  ],
+  "export_type": "orchestration",
+  "export_version": "1.0",
+  "new_name": "Classifier Router",
+  "nodes": [
+   {
+    "component_ref": "comp_start",
+    "config": {
+     "input_parameters": {
+      "declarations": [
+       {
+        "_schema_type": "string",
+        "description": "The user question to classify and route",
+        "label": "User Prompt",
+        "name": "user_prompt",
+        "required": true,
+        "type": "text_long"
+       }
+      ],
+      "values": {
+       "user_prompt": "Enter your question here"
+      }
+     },
+     "is_generic_start": true,
+     "port_order": [
+      "external_input",
+      "output"
+     ],
+     "template_source_id": "00000000-0000-0000-0004-000000000001"
+    },
+    "local_id": "node_start",
+    "name": "Generic Start",
+    "position": {
+     "x": 48.0,
+     "y": 234.0
+    }
+   },
+   {
+    "component_ref": "comp_fsm",
+    "config": {
+     "fsm": {
+      "max_steps": 1
+     },
+     "input_parameters": {
+      "declarations": [
+       {
+        "default": "{}",
+        "description": "JSON object mapping each state port to the member orchestration it invokes.",
+        "label": "Routes",
+        "name": "routes",
+        "type": "text_long"
+       }
+      ],
+      "values": {
+       "routes": "{\"rag\": \"@member:Company Policy Chatbot - RAG\", \"plain\": \"@member:Company Policy Chatbot - Plain\"}"
+      }
+     },
+     "mainflow_target_node_ref": "node_end",
+     "port_order": [
+      "input",
+      "policy",
+      "rag",
+      "plain"
+     ],
+     "port_sides": {
+      "input": "left",
+      "plain": "bottom",
+      "policy": "top",
+      "rag": "bottom"
+     }
+    },
+    "local_id": "node_fsm",
+    "name": "Classifier Router",
+    "position": {
+     "x": 364.0,
+     "y": 236.0
+    }
+   },
+   {
+    "component_ref": "comp_end",
+    "config": {
+     "is_generic_end": true,
+     "port_order": [
+      "input",
+      "external_output"
+     ]
+    },
+    "local_id": "node_end",
+    "name": "Generic End",
+    "position": {
+     "x": 644.0,
+     "y": 234.0
+    }
+   },
+   {
+    "component_ref": "comp_policy",
+    "config": {
+     "port_order": [
+      "input",
+      "classify"
+     ],
+     "port_sides": {
+      "classify": "right",
+      "input": "bottom"
+     }
+    },
+    "local_id": "node_policy",
+    "name": "Classifier Routing Policy",
+    "position": {
+     "x": 364.4,
+     "y": -1.7
+    }
+   },
+   {
+    "component_ref": "comp_classify",
+    "config": {
+     "appearance": {
+      "color": "blue",
+      "icon": "brain",
+      "shape": "rounded"
+     },
+     "port_order": [
+      "input"
+     ],
+     "port_sides": {
+      "input": "left"
+     }
+    },
+    "local_id": "node_classify",
+    "name": "Classify Tool",
+    "position": {
+     "x": 586.5,
+     "y": -0.8
+    }
+   },
+   {
+    "component_ref": "orch_rag",
+    "config": {
+     "port_order": [
+      "orchestration"
+     ],
+     "port_sides": {
+      "orchestration": "top"
+     }
+    },
+    "local_id": "node_rag",
+    "name": "Company Policy Chatbot - RAG",
+    "orchestration_asset_id": "@member:Company Policy Chatbot - RAG",
+    "position": {
+     "x": 270.0,
+     "y": 476.0
+    }
+   },
+   {
+    "component_ref": "orch_plain",
+    "config": {
+     "port_order": [
+      "orchestration"
+     ],
+     "port_sides": {
+      "orchestration": "top"
+     }
+    },
+    "local_id": "node_plain",
+    "name": "Company Policy Chatbot - Plain",
+    "orchestration_asset_id": "@member:Company Policy Chatbot - Plain",
+    "position": {
+     "x": 458.0,
+     "y": 476.0
+    }
+   }
+  ],
+  "orchestration": {
+   "additional_packages": [],
+   "description": "Routes each prompt to the member orchestration that should answer it. The Classifier Router asks its policy; the policy asks the trained EXECUTION GRAPH CLASSIFIER through its one tool, and returns the state (rag or plain) with its reason.",
+   "disable_intermediate_snapshots": false,
+   "name": "Classifier Router",
+   "requires_gpu": false,
+   "runtime_config": {
+    "autoscale_enabled": false,
+    "cpu_limit": "1000m",
+    "cpu_request": "500m",
+    "gpu_limit": "0",
+    "gpu_request": "0",
+    "max_replicas": 3,
+    "memory_limit": "2Gi",
+    "memory_request": "512Mi",
+    "min_replicas": 1
+   },
+   "tags": []
+  },
+  "orchestrations": {},
+  "ports": [
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "output",
+    "effective_contract": null,
+    "node_ref": "node_start"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "external_input",
+    "effective_contract": null,
+    "node_ref": "node_start"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "input",
+    "effective_contract": null,
+    "node_ref": "node_fsm"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "policy",
+    "effective_contract": null,
+    "node_ref": "node_fsm"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "rag",
+    "effective_contract": null,
+    "node_ref": "node_fsm"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "plain",
+    "effective_contract": null,
+    "node_ref": "node_fsm"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "input",
+    "effective_contract": null,
+    "node_ref": "node_policy"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "classify",
+    "effective_contract": null,
+    "node_ref": "node_policy"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "input",
+    "effective_contract": null,
+    "node_ref": "node_classify"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "orchestration",
+    "effective_contract": null,
+    "node_ref": "node_rag"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "orchestration",
+    "effective_contract": null,
+    "node_ref": "node_plain"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "IN",
+    "component_port_key": "input",
+    "effective_contract": null,
+    "node_ref": "node_end"
+   },
+   {
+    "alias": null,
+    "component_port_direction": "OUT",
+    "component_port_key": "external_output",
+    "effective_contract": null,
+    "node_ref": "node_end"
+   }
+  ],
+  "secrets_required": []
+ }
+}

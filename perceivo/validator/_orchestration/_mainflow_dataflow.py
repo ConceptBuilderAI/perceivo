@@ -12,21 +12,29 @@ PASSTHROUGH_SOURCE = "request_data"
 def _downstream_contract_port(node_id: str, ports: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Return the port carrying what *node_id* sends to its mainflow successor.
 
-    A ``virtual`` port, synthesized for a config-declared mainflow hop, is skipped:
-    it has no component port behind it and carries no contract, and preferring it
-    would make every config hop look like it produced nothing.
+    A ``virtual`` port, synthesized for a config-declared mainflow hop, is skipped
+    unless it declares a ``response_data_schema`` of its own: a synthesized one has
+    no component port behind it and carries no contract, and preferring it would
+    make every config hop look like it produced nothing. A graph with no component
+    behind its AGENT states the AGENT's returns on that phantom port, because a
+    declared AGENT out port is for stacking and never carries the mainflow.
     """
     in_port = None
+    virtual_out = None
     for port in ports:
-        if str(port.get("node_id")) != node_id or port.get("virtual"):
+        if str(port.get("node_id")) != node_id:
             continue
         direction = str(port.get("direction") or "").lower()
         port_type = str(port.get("port_type") or "").lower()
+        if port.get("virtual"):
+            if direction == "out" and port.get("response_data_schema"):
+                virtual_out = virtual_out or port
+            continue
         if direction == "out" and port_type == "out":
             return port
         if direction == "in" and port_type == "in":
             in_port = port
-    return in_port
+    return virtual_out or in_port
 
 
 def with_effective_contract(port: dict[str, Any], ports: list[dict[str, Any]]) -> dict[str, Any]:
@@ -69,7 +77,7 @@ def _passthrough_exceptions(port: dict[str, Any]) -> set[str]:
 def _successors(edges: list[dict[str, Any]], port_map: dict[str, dict[str, Any]]) -> dict[str, str]:
     successors: dict[str, str] = {}
     for edge in edges:
-        kind = str(edge.get("kind", edge.get("edge_kind", "MAINFLOW"))).upper()
+        kind = str(edge.get("kind") or edge.get("edge_kind") or "").upper()
         if kind not in MAINFLOW_EDGE_KINDS:
             continue
         source = port_map.get(str(edge.get("source_port_id", "")))

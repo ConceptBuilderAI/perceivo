@@ -1,0 +1,78 @@
+{
+  "export_version": "1.0",
+  "export_type": "component",
+  "exported_at": "2026-10-10T00:00:00Z",
+  "component": {
+    "asset_id": null,
+    "name": "SEQUENTIAL EXECUTOR POLICY (SYSTEM, READ-ONLY)",
+    "category": "POLICY",
+    "description": "What it does The decision rule for the Sequential Executor component: after each pass it decides whether to loop again or stop.\n\nHow it works On every pass it reads the current data, the iteration count and the exit conditions configured on the executor, and returns the next state. It stops when an exit condition matches or the iteration ceiling is reached; otherwise it continues. It makes no calls of its own and holds no configuration - it reads what the executor was given.\n\nConfigure Nothing. Set the loop behaviour on the Sequential Executor component instead.\n\nIn and out In: the run data, iteration count and exit conditions. Out: whether to stop, plus the reason when it does.\n\nUse it when It is placed and wired for you when the Sequential Executor component is dropped on the canvas. You can swap it for a policy of your own, but you never need to add it by hand.",
+    "short_description": "The decision rule for the Sequential Executor component: loop again or stop.",
+    "tags": [],
+    "config": {
+      "detected_endpoints": [],
+      "is_agent_tool_internal": true
+    },
+    "additional_packages": null,
+    "requires_gpu": false,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "script": "import perceivo\n\n\ndef _get_field(data, field: str):\n    \"\"\"Get a value from data using dot-path.\"\"\"\n    keys = field.split(\".\")\n    current = data\n    for key in keys:\n        if isinstance(current, dict) and key in current:\n            current = current[key]\n        else:\n            return None\n    return current\n\n\n\ndef _evaluate(actual, operator: str, expected: str) -> bool:\n    if operator == \"is_null\":\n        return actual is None\n    if operator == \"is_not_null\":\n        return actual is not None\n    if actual is None:\n        return False\n\n    # Smart cast expected value\n    try:\n        if \".\" in expected:\n            cast_expected = float(expected)\n        else:\n            cast_expected = int(expected)\n    except (ValueError, TypeError):\n        cast_expected = expected\n\n    if operator == \"equals\":\n        return actual == cast_expected or str(actual) == str(expected)\n    elif operator == \"not_equals\":\n        return actual != cast_expected and str(actual) != str(expected)\n    elif operator == \"contains\":\n        return str(expected) in str(actual)\n    elif operator == \"greater_than\":\n        try:\n            return float(actual) > float(expected)\n        except (TypeError, ValueError):\n            return False\n    elif operator == \"less_than\":\n        try:\n            return float(actual) < float(expected)\n        except (TypeError, ValueError):\n            return False\n    elif operator == \"greater_equal\":\n        try:\n            return float(actual) >= float(expected)\n        except (TypeError, ValueError):\n            return False\n    elif operator == \"less_equal\":\n        try:\n            return float(actual) <= float(expected)\n        except (TypeError, ValueError):\n            return False\n    return False\n\n\n\n@perceivo.policy\nasync def sequential_executor_policy_internal(input: perceivo.primitives.PolicyInput) -> perceivo.primitives.PolicyOutput:\n    rd = input.request_data or {}\n    data = rd.get(\"data\", {})\n    exit_conditions = rd.get(\"exit_conditions\", [])\n    iteration = rd.get(\"iteration\", 0)\n    max_iterations = rd.get(\"max_iterations\", 10)\n\n    # Check max iterations (safety override)\n    if iteration >= max_iterations:\n        return perceivo.primitives.PolicyOutput(\n            next_state=\"exit\",\n            response_data={\n                \"should_exit\": True,\n                \"exit_reason\": f\"max_iterations ({max_iterations}) reached\",\n            },\n        )\n\n    # Evaluate user-defined exit conditions (ANY match = exit)\n    for cond in exit_conditions:\n        field = cond.get(\"field\", \"\")\n        operator = cond.get(\"operator\", \"equals\")\n        expected = cond.get(\"value\", \"\")\n\n        if not field:\n            continue\n\n        actual = _get_field(data, field)\n\n        if _evaluate(actual, operator, expected):\n            reason = f\"{field} {operator} {expected} (actual: {actual})\"\n            perceivo.log.info(f\"Exit condition met: {reason}\")\n            return perceivo.primitives.PolicyOutput(\n                next_state=\"exit\",\n                response_data={\n                    \"should_exit\": True,\n                    \"exit_reason\": reason,\n                },\n            )\n\n    return perceivo.primitives.PolicyOutput(\n        next_state=\"continue\",\n        response_data={\n            \"should_exit\": False,\n            \"exit_reason\": None,\n        },\n    )\n",
+    "manifest_yaml": "extension_type: policy\nname: Sequential Executor Policy\ndescription: >\n  Internal control policy for the Sequential Executor. Evaluates the configured\n  exit conditions after each loop iteration and decides whether to continue.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      data: object (optional) - The accumulated state data to test conditions against.\n      exit_conditions: array (optional) - Field/operator/value tests to evaluate.\n      iteration: integer (optional) - The iteration that just completed.\n      max_iterations: integer (optional) - Hard iteration cap.\n    response_data:\n      should_exit: boolean - True when the loop should stop.\n      exit_reason: string - Why the loop stopped, or null when it continues.\n\npolicy_states:\n  - continue\n  - exit\n",
+    "ports": [
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "none",
+        "artifact_type_output": "none",
+        "artifact_types": [
+          "none"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "IN",
+        "key": "input",
+        "label": "Input",
+        "multi_artifact": false,
+        "port_type": "in",
+        "post_tool_contract": null,
+        "request_data_schema": {
+          "data": {
+            "required": false,
+            "type": "object"
+          },
+          "exit_conditions": {
+            "required": false,
+            "type": "array"
+          },
+          "iteration": {
+            "required": false,
+            "type": "integer"
+          },
+          "max_iterations": {
+            "required": false,
+            "type": "integer"
+          }
+        },
+        "response_data_schema": {
+          "exit_reason": {
+            "required": true,
+            "type": "string"
+          },
+          "should_exit": {
+            "required": true,
+            "type": "boolean"
+          }
+        },
+        "tool_call": false
+      }
+    ],
+    "fsm_states": [],
+    "is_template_clone": false,
+    "template_source_id": null,
+    "is_prebuilt_reference": false,
+    "prebuilt_asset_id": null
+  }
+}

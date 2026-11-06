@@ -97,7 +97,13 @@ def orchestration(name: str, directory: str, template: str | None):
     click.echo("  Files:")
     for f in sorted(path.iterdir()):
         click.echo(f"    {f.name}")
-    click.echo(f"\n  Run: perceivo run orchestration {path}")
+    if (path / "orchestration.yaml").exists():
+        click.echo(f"\n  Run: perceivo run orchestration {path}")
+    else:
+        click.echo(
+            f"\n  {template!r} is a component template, not a graph: "
+            "add it as a node in an orchestration."
+        )
 
 
 def _from_template(template: str, name: str, directory: str) -> Path:
@@ -138,7 +144,14 @@ def _scaffold_component(name: str, ctype: str, directory: str):
         click.echo(f"Unknown component type: {ctype}")
         return
 
+    manifest = template["manifest"]
+    assert manifest is not None  # every skeleton carries a manifest
+    if template["script"] is None:
+        # A REVIEW has no script: its manifest is its whole behaviour.
+        yaml_file.write_text(render_manifest(manifest, name), encoding="utf-8")
+        click.echo(f"  Created {yaml_file.name} (a REVIEW component has no script)")
+        return
     py_file.write_text(render_script(template["script"], name), encoding="utf-8")
-    yaml_file.write_text(render_manifest(template["manifest"], name), encoding="utf-8")
+    yaml_file.write_text(render_manifest(manifest, name), encoding="utf-8")
 
     click.echo(f"  Created {py_file.name} + {yaml_file.name}")

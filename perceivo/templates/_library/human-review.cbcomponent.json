@@ -1,0 +1,115 @@
+{
+  "component": {
+    "additional_packages": null,
+    "artifact_type_input": "none",
+    "artifact_type_output": "none",
+    "asset_id": null,
+    "category": "REVIEW",
+    "config": {
+      "icon": {
+        "type": "lucide",
+        "value": "user-check"
+      },
+      "port_order": [
+        "request"
+      ],
+      "port_sides": {
+        "request": "top"
+      },
+      "detected_endpoints": [],
+      "survey_spec": [
+        {
+          "id": "approved",
+          "name": "approved",
+          "type": "BOOLEAN",
+          "label": "Approve this for the next step?",
+          "config": {},
+          "required": true
+        },
+        {
+          "id": "feedback",
+          "name": "feedback",
+          "type": "TEXT_LONG",
+          "label": "Why did you decide that?",
+          "config": {
+            "max_length": 5000
+          },
+          "required": false
+        }
+      ]
+    },
+    "description": "What it does Stops the run and waits for a person to approve it, then hands the reviewer's answers back to the caller.\n\nHow it works When a flow reaches this component the platform creates a review request, checkpoints the run and stops it (review mode stop: no timeout). A reviewer answers two questions - approve or not, and optionally why - in the review inbox. The run resumes with those answers. The component has no logic of its own; the questions are declared in its manifest.\n\nConfigure\n- Edit the survey questions in the manifest. Each question name must also be a response_data key on the request port.\n\nIn and out One port, Request. In: content (the text to approve), plus optional review_artifacts (items to show) and context (an object). Back: approved (boolean) and feedback (text, optional).\n\nUse it when\n- A person must sign off before a flow publishes, sends or spends.\n- You want a human label on an agent's output.",
+    "fsm_states": [],
+    "is_prebuilt_reference": false,
+    "is_template_clone": false,
+    "manifest_yaml": "extension_type: review\nname: Human Review\ndescription: >\n  Stops the run and waits for a person to answer a short survey. The run\n  resumes only when a reviewer submits the answers through the review API;\n  the answers are what the caller receives back.\n\n# stop: the run is checkpointed and waits for the reviewer, with no timeout.\nreview_mode: stop\n# static: the questions are fixed here, in survey_spec.\nsurvey_mode: static\nsurvey_spec:\n  - id: approved\n    name: approved\n    type: BOOLEAN\n    label: Approve this for the next step?\n    config: {}\n    required: true\n  - id: feedback\n    name: feedback\n    type: TEXT_LONG\n    label: Why did you decide that?\n    config:\n      max_length: 5000\n    required: false\n\ninput_ports:\n  # Exactly one port, direction IN, and no OUT port (Ruling 10). The port is\n  # bidirectional: request_data is what the reviewer sees, and response_data is\n  # the answers, one key per survey question name, returned to the caller.\n  - port_name: request\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      content: string - The draft or result the reviewer is asked to approve.\n      review_artifacts: array (optional) - Items shown to the reviewer.\n      context: object (optional) - Context shown alongside the items. Must be an object.\n    response_data:\n      approved: boolean - The reviewer's decision.\n      feedback: string (optional) - The reviewer's reason, when they gave one.\n",
+    "name": "HUMAN REVIEW (SYSTEM, READ-ONLY)",
+    "ports": [
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "none",
+        "artifact_type_output": "none",
+        "artifact_types": [
+          "none"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "IN",
+        "key": "request",
+        "label": "Request",
+        "multi_artifact": false,
+        "port_type": "in",
+        "post_tool_contract": null,
+        "request_data_schema": {
+          "content": {
+            "type": "string",
+            "required": true,
+            "description": "The draft or result the reviewer is asked to approve."
+          },
+          "review_artifacts": {
+            "type": "array",
+            "required": false,
+            "description": "Items shown to the reviewer."
+          },
+          "context": {
+            "type": "object",
+            "required": false,
+            "description": "Context shown alongside the items. Must be an object."
+          }
+        },
+        "response_data_passthrough": null,
+        "response_data_passthrough_except": null,
+        "response_data_schema": {
+          "approved": {
+            "type": "boolean",
+            "required": true,
+            "description": "The reviewer's decision."
+          },
+          "feedback": {
+            "type": "string",
+            "required": false,
+            "description": "The reviewer's reason, when they gave one."
+          }
+        },
+        "tool_call": false
+      }
+    ],
+    "prebuilt_asset_id": null,
+    "requires_gpu": false,
+    "script": "import perceivo\n\n\n@perceivo.review\nasync def human_review(input: perceivo.primitives.ReviewInput) -> perceivo.primitives.ReviewOutput:\n    \"\"\"The human review checkpoint. The platform never executes a REVIEW script.\n\n    Do not add logic here. When the engine reaches a REVIEW node it creates a\n    review request, checkpoints the run and stops it. The answers come from a\n    person, through the review API, and are returned to the caller; nothing\n    this function returns is used.\n\n    The questions are the manifest's survey_spec. They are data, not code,\n    which is why they are not in this file.\n    \"\"\"\n    return perceivo.primitives.ReviewOutput()\n",
+    "short_description": "Stops the run until a person approves it, then returns the reviewer's answers to the caller.",
+    "tags": [
+      "template",
+      "review",
+      "human-in-the-loop",
+      "approval"
+    ],
+    "template_source_id": null
+  },
+  "export_type": "component",
+  "export_version": "1.0",
+  "exported_at": "2026-10-25T00:00:00Z"
+}

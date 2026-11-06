@@ -4,30 +4,81 @@ from __future__ import annotations
 
 from typing import Any
 
+from .._exposed_in import is_exposed_in, landing_in
 from .._report import ValidationCheck
 from ._constants import MAINFLOW_EDGE_KINDS
 
 
 def _edge_kind(edge: dict[str, Any]) -> str:
-    """Return the normalized edge kind (``MAINFLOW`` / ``INVOKE`` / ...)."""
-    return str(edge.get("kind", edge.get("edge_kind", "MAINFLOW"))).upper()
+    """Return the normalized edge kind (``MAINFLOW`` / ``INVOKE`` / ...), or ``""``.
+
+    A missing kind is never inferred; ``ORCH-EDGE-KIND`` reports it by name.
+    """
+    return str(edge.get("kind") or edge.get("edge_kind") or "").upper().strip()
+
+
+def _port_type(port: dict[str, Any]) -> str:
+    return str(port.get("port_type") or "").lower()
+
+
+def _is_out_side(port: dict[str, Any]) -> bool:
+    """Whether *port* faces out, by its ``direction`` or else its ``port_type``."""
+    side = port.get("direction") or port.get("port_type") or ""
+    return str(side).lower() == "out"
+
+
+def _config_hop_ports(
+    nodes: list[dict[str, Any]],
+    ports: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
+    """``(source port, target port)`` for each Pass-through hop stored only in config.
+
+    The hop leaves the node's mainflow out port, as the reader synthesises it: a
+    declared ``out`` port, else the ``virtual`` out (``virtual_<node>_out`` when the
+    placement lists none). It lands on the target's ``in`` port, a template's merged
+    one whatever the port order (:func:`landing_in`). A hop is
+    skipped only when a MAINFLOW edge from the node already reaches its target:
+    that edge is the reader's copy of the hop. An edge to another node is a second
+    successor, so the hop is counted and the out port reports ORCH-MULTI.
+    """
+    from ._mode_rules import _config_hop
+    from ._node_rules import _node_key
+
+    keys = {i: _node_key(n, i) for i, n in enumerate(nodes)}
+    owner = {str(p.get("id")): str(p.get("node_id", "")) for p in ports}
+    wired = {
+        (owner.get(str(e.get("source_port_id", ""))), owner.get(str(e.get("target_port_id", ""))))
+        for e in edges
+        if _edge_kind(e) in MAINFLOW_EDGE_KINDS
+    }
+    pairs: list[tuple[str, str]] = []
+    for index, node in enumerate(nodes):
+        source, target = keys[index], _config_hop(node.get("config"), keys)
+        if target is None or target not in keys.values() or (source, target) in wired:
+            continue
+        owned = [p for p in ports if owner[str(p.get("id"))] == source]
+        landing = landing_in(p for p in ports if owner[str(p.get("id"))] == target)
+        outs = [p for p in owned if _is_out_side(p) and _port_type(p) == "out"]
+        outs.sort(key=lambda p: bool(p.get("virtual")))
+        out = str(outs[0]["id"]) if outs else f"virtual_{source}_out"
+        if landing is not None:
+            pairs.append((out, str(landing["id"])))
+    return pairs
 
 
 def _validate_single_edge_per_port(
     ports: list[dict[str, Any]],
     edges: list[dict[str, Any]],
+    nodes: list[dict[str, Any]] | None = None,
 ) -> list[ValidationCheck]:
+    """One port, one edge: every edge kind and every config hop counts, as on the platform."""
     checks: list[ValidationCheck] = []
     source_counts: dict[str, int] = {}
     target_counts: dict[str, int] = {}
 
-    for edge in edges:
-        # MAINFLOW edges are node config on the platform, so they never count toward the
-        # per-port cap; only INVOKE edges are capped.
-        if _edge_kind(edge) in MAINFLOW_EDGE_KINDS:
-            continue
-        src = edge.get("source_port_id", "")
-        tgt = edge.get("target_port_id", "")
+    pairs = [(e.get("source_port_id", ""), e.get("target_port_id", "")) for e in edges]
+    for src, tgt in pairs + _config_hop_ports(nodes or [], ports, edges):
         source_counts[src] = source_counts.get(src, 0) + 1
         target_counts[tgt] = target_counts.get(tgt, 0) + 1
 
@@ -57,8 +108,8 @@ def _validate_single_edge_per_port(
                 )
             )
 
-    # Combined cap: a port may carry at most one non-mainflow edge in total, across
-    # both directions.
+    # Combined cap: a port may carry at most one edge in total, across both
+    # directions.
     for port_id in set(source_counts) & set(target_counts):
         s = source_counts[port_id]
         t = target_counts[port_id]
@@ -184,8 +235,8 @@ def _unwired_port_exempt(
     if node_id in hidden:
         return True
     if port.get("direction", "").upper() == "IN" or ptype == "in":
-        if node_id in mainflow_targets:
-            return True
+        if node_id in mainflow_targets:  # a hop fills a template's merged in only
+            return not is_exposed_in(port, ntype)
         if ptype == "tool" and node_id in combo_agents:
             return True
     return False
@@ -206,8 +257,9 @@ def _validate_all_ports_connected(
     could legally connect to, so an unwired one is reported.
 
     Exempt: START's ``external_in``, END's ``external_out``, the IN port of a node
-    named as a mainflow target, the tool-type IN port of a combo agent, and every
-    port on a hidden bundled-tool node. See ``_unwired_exempt_nodes``.
+    named as a mainflow target (not a template's exposed in), the tool-type IN port
+    of a combo agent, and every port on a hidden bundled-tool node. See
+    ``_unwired_exempt_nodes``.
     """
     checks: list[ValidationCheck] = []
     connected_ports: set[str] = set()

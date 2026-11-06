@@ -1,0 +1,22 @@
+{
+  "ruling": "Connection policy of 2026-10-10, amended by the owner wiring rule of 2026-10-25: a POLICY declares one extra port, agent or tool, never both; its agent port reaches an AGENT and its tool port a TOOL; a POLICY attaches to a policy port, never a state port; ADAPTER reaches all but POLICY; START->REVIEW, START->END and REVIEW->END are refused. Amended by the port modes of 2026-10-28: an AGENT has no out port and chains only in Pass-through mode; an ADAPTER has one in port and no state ports, so it calls nothing and reaches what follows it only as the next node on the chain in Pass-through mode (never a POLICY or a REVIEW, which run Respond only); a TOOL may start the chain. Amended by the adapter rule of 2026-10-28: nothing calls an ADAPTER; an FSM, TOOL or ORCHESTRATION port that needs a worker reaches a TOOL.",
+  "type_matrix": {
+    "START": ["AGENT", "FSM", "ADAPTER", "ORCHESTRATION", "TOOL"],
+    "END": [],
+    "AGENT": ["TOOL", "REVIEW"],
+    "FSM": ["AGENT", "FSM", "POLICY", "REVIEW", "END", "TOOL", "ORCHESTRATION"],
+    "ADAPTER": [],
+    "TOOL": ["TOOL", "REVIEW", "AGENT", "FSM", "END", "ORCHESTRATION"],
+    "POLICY": ["TOOL", "AGENT"],
+    "ORCHESTRATION": ["AGENT", "FSM", "ORCHESTRATION", "TOOL", "END"],
+    "REVIEW": []
+  },
+  "port_roles": {
+    "state_port": {"forbidden_targets": ["POLICY"]},
+    "policy_port": {"targets": ["POLICY"], "includes_template_exposed": true},
+    "policy_out": {"targets": ["TOOL", "AGENT"]},
+    "policy_agent_port": {"targets": ["AGENT"]},
+    "policy_tool_port": {"targets": ["TOOL"]},
+    "policy_extra_port_max": 1
+  }
+}

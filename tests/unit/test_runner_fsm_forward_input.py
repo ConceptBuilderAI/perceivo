@@ -70,7 +70,7 @@ from perceivo.primitives import AgentInput, AgentOutput
 @perceivo.agent
 async def run(i: AgentInput) -> AgentOutput:
     single = await perceivo.flow.invoke("state_1", {"shared": "from-agent", "own": 1})
-    return AgentOutput(artifact=i.artifact, response_data={"single": single["response_data"]["received"]})
+    return AgentOutput(artifact=i.artifact, response_data={"single": single["response_data"]["received"]}, conversation_log="")
 """
 
 _END = """

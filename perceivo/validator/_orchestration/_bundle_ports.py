@@ -10,7 +10,7 @@ refuses that with the platform's message, and this module reports the refusal
 as an error.
 
 This module builds the same bundle and runs the platform's port budgets
-(``_port_rules.validate_port_rules``) over each bundled component. A finding
+(``ORCHESTRATION_PORT_RULES``, through ``_port_rules.validate_port_rules``) over each bundled component. A finding
 whose message the report already carries (the component checks judge the
 manifest and the node's own port list) is not repeated, so one defect is not
 counted twice. A skipped finding cannot turn a failing report into a passing
@@ -28,8 +28,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from .._component_tables import unknown_component_type_message
-from .._create_ports import known_type
-from .._port_rules import validate_port_rules
+from .._port_rules import known_type, validate_port_rules
 from .._report import ValidationCheck
 from ._bundle_connections import unconnected_port_checks
 
@@ -61,11 +60,10 @@ def _judged_refs(bundle: dict[str, Any], node_type: Callable[[str], str]) -> set
     return agreeing
 
 
-def _bundling_failure(exc: Exception, conflict_note: str) -> ValidationCheck:
+def _bundling_failure(exc: Exception) -> ValidationCheck:
     """The finding for a project that could not be bundled.
 
-    A mainflow node whose two ports declare conflicting response contracts, or a
-    START or END without exactly its two ports, is an error: the bundle is
+    A START or END without exactly its two ports is an error: the bundle is
     refused, so publish would refuse it too. Any other bundling failure is a
     warning that the bundled ports went unchecked.
     """
@@ -77,14 +75,6 @@ def _bundling_failure(exc: Exception, conflict_note: str) -> ValidationCheck:
             severity="error",
             category="interface",
             title="Bundled component violates a port rule",
-            message=str(exc),
-        )
-    if conflict_note in getattr(exc, "__notes__", ()):
-        return ValidationCheck(
-            id="ORCH-BUNDLE-CONTRACT-001",
-            severity="error",
-            category="contract",
-            title="Conflicting response contracts on a mainflow node",
             message=str(exc),
         )
     return ValidationCheck(
@@ -114,7 +104,6 @@ def bundled_port_checks(
     script or nested ``orchestration.yaml`` is already reported as unreadable; that
     error replaces the warning that the bundled ports went unchecked.
     """
-    from perceivo._bundle._mainflow_ports import CONTRACT_CONFLICT
     from perceivo._bundle.orchestration import orchestration_to_bundle
 
     try:
@@ -122,7 +111,7 @@ def bundled_port_checks(
     except Exception as exc:  # any bundling failure is reported, never raised
         if getattr(exc, "finding", None) in reported:
             return []
-        failure = _bundling_failure(exc, CONTRACT_CONFLICT)
+        failure = _bundling_failure(exc)
         if file_refused and failure.severity == "warning":
             return []
         return [failure]

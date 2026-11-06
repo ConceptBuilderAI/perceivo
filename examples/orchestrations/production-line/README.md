@@ -50,7 +50,7 @@ tool with `perceivo.flow.invoke`, and declare **tool ports** in YAML.
 ## Run it locally with the SDK
 
 ```bash
-pip install perceivo==1.0.0
+pip install perceivo==1.0.1
 pip install notebook
 jupyter notebook run.ipynb
 ```

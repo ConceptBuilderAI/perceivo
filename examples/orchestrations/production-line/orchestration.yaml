@@ -7,8 +7,8 @@ nodes:
   script: work-order/work-order.py
   manifest: work-order/work-order.yaml
   position:
-    x: 50
-    y: 236
+    x: 49
+    y: 217
 - id: node_line_supervisor
   name: Line Supervisor
   component_type: AGENT
@@ -18,6 +18,7 @@ nodes:
     x: 326
     y: 220
   config:
+    mainflow_target_node_ref: node_shipping
     port_sides:
       first_stage: bottom
 - id: node_cut
@@ -26,8 +27,8 @@ nodes:
   script: cut/cut.py
   manifest: cut/cut.yaml
   position:
-    x: 335
-    y: 430
+    x: 336
+    y: 469
   config:
     port_sides:
       input: top
@@ -42,8 +43,8 @@ nodes:
   script: weld/weld.py
   manifest: weld/weld.yaml
   position:
-    x: 545
-    y: 600
+    x: 570
+    y: 459
   config:
     port_sides:
       input: left
@@ -58,8 +59,8 @@ nodes:
   script: paint/paint.py
   manifest: paint/paint.yaml
   position:
-    x: 755
-    y: 770
+    x: 824
+    y: 467
   config:
     port_sides:
       input: left
@@ -74,8 +75,8 @@ nodes:
   script: inspection/inspection.py
   manifest: inspection/inspection.yaml
   position:
-    x: 965
-    y: 940
+    x: 1072
+    y: 445
   config:
     port_sides:
       input: left
@@ -90,8 +91,8 @@ nodes:
   script: shipping/shipping.py
   manifest: shipping/shipping.yaml
   position:
-    x: 570
-    y: 236
+    x: 574
+    y: 218
 ports:
 - id: port_work_order_external_in
   node_id: node_work_order
@@ -110,12 +111,6 @@ ports:
   port_type: in
   base_schema: AgentIn
   direction: IN
-- id: port_line_supervisor_output
-  node_id: node_line_supervisor
-  name: output
-  port_type: out
-  base_schema: AgentOut
-  direction: OUT
 - id: port_line_supervisor_first_stage
   node_id: node_line_supervisor
   name: first_stage
@@ -174,9 +169,6 @@ ports:
 edges:
 - source_port_id: port_work_order_output
   target_port_id: port_line_supervisor_input
-  kind: MAINFLOW
-- source_port_id: port_line_supervisor_output
-  target_port_id: port_shipping_input
   kind: MAINFLOW
 - source_port_id: port_line_supervisor_first_stage
   target_port_id: port_cut_input

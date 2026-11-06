@@ -14,7 +14,9 @@ def _load_dotenv(path: str) -> dict[str, str]:
     if not env_path.exists():
         return result
 
-    for line in env_path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: Windows editors and PowerShell can start the file with a byte order
+    # mark, which would otherwise become part of the first name and hide that secret.
+    for line in env_path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -64,9 +66,14 @@ class LocalSecretsService:
         """
         if secret_id is None:
             return None
-        if secret_id in self._secrets:
-            return self._secrets[secret_id]
-        return os.environ.get(secret_id)
+        # A blank entry binds nothing, so it does not hide the environment variable.
+        return self._secrets.get(secret_id) or os.environ.get(secret_id)
+
+    def has_value(self, name: Optional[str]) -> bool:
+        """Whether this source binds a non-empty value to *name*; the value is not returned."""
+        if not name:
+            return False
+        return bool(self._secrets.get(name) or os.environ.get(name))
 
     def get_all_keys(self) -> list[Any]:
         """List all available secret keys."""

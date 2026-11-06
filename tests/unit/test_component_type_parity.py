@@ -1,12 +1,13 @@
 """The component types the validator accepts are the types the platform creates.
 
-The platform refuses an unknown type on every create and import path with
-``Unknown component_type '<type>'. Must be one of: <sorted types>.`` ITERATOR is
-such a type: the platform has no component of that type, only a template of that
-name built from POLICY, START, FSM and END components. LAYER is one the platform
-still accepts for its legacy data and the SDK does not, and it is refused in the
-same words. Each refused case has a control that differs only in the type and
-must pass, so a validator that refused everything would not pass here.
+ITERATOR is a type the platform has no component of, only a template of that
+name built from POLICY, START, FSM and END components. The platform's component
+validator refuses it as ``VAL-COMPONENT-TYPE-001`` ("Unsupported component type
+'ITERATOR'."), and its create and import paths refuse it with ``Unknown
+component_type '<type>'. Must be one of: <sorted types>.``. LAYER was removed
+and is refused the same way, with no alias. Each refused case has a control
+that differs only in the type and must pass, so a validator that refused
+everything would not pass here.
 """
 
 from __future__ import annotations
@@ -42,9 +43,9 @@ def _refusal(ctype: str) -> str:
     return f"Unknown component_type '{ctype}'. Must be one of: {KNOWN}."
 
 
-def _type_errors(ctype: str, manifest_yaml: str | None = None) -> list[str]:
+def _type_errors(ctype: str, manifest_yaml: str | None = None) -> list[tuple[str, str]]:
     report = validate_source(script=AGENT_SCRIPT, component_type=ctype, manifest_yaml=manifest_yaml)
-    return [c.message for c in report.errors if c.id.startswith("VAL-TYPE")]
+    return [(c.id, c.message) for c in report.errors if "TYPE" in c.id]
 
 
 @pytest.mark.parametrize(
@@ -53,14 +54,21 @@ def _type_errors(ctype: str, manifest_yaml: str | None = None) -> list[str]:
         pytest.param("ITERATOR", None, id="iterator-no-manifest"),
         pytest.param("ITERATOR", "extension_type: ITERATOR\n", id="iterator-manifest"),
         pytest.param("iterator", None, id="iterator-lowercase"),
-        pytest.param("LAYER", None, id="layer-no-manifest"),
-        pytest.param("LAYER", "extension_type: LAYER\n", id="layer-manifest"),
     ],
 )
 def test_a_type_the_platform_does_not_create_is_refused_in_its_words(
     ctype: str, manifest_yaml: str | None
 ) -> None:
-    assert _type_errors(ctype, manifest_yaml) == [_refusal(ctype)]
+    assert _type_errors(ctype, manifest_yaml) == [
+        ("VAL-COMPONENT-TYPE-001", f"Unsupported component type '{ctype.upper()}'.")
+    ]
+
+
+@pytest.mark.parametrize("manifest_yaml", [None, "extension_type: LAYER\n"])
+def test_layer_is_refused_with_no_alias(manifest_yaml: str | None) -> None:
+    assert _type_errors("LAYER", manifest_yaml) == [
+        ("VAL-COMPONENT-TYPE-001", "Unsupported component type 'LAYER'.")
+    ]
 
 
 def test_the_control_type_is_not_refused() -> None:
@@ -81,16 +89,13 @@ def _scaffold(tmp_path: Path, extension_type: str) -> Path:
     return project
 
 
-@pytest.mark.parametrize("ctype", ["ITERATOR", "LAYER"])
-def test_a_manifest_only_unknown_type_is_refused_without_scripts(
-    tmp_path: Path, ctype: str
-) -> None:
+def test_a_manifest_only_unknown_type_is_refused_without_scripts(tmp_path: Path) -> None:
     """The node still says AGENT, so nothing judges the component by its node; the
     bundle carries the manifest's type, which the platform refuses on import."""
-    report = validate_orchestration(_scaffold(tmp_path, ctype), validate_scripts=False)
+    report = validate_orchestration(_scaffold(tmp_path, "ITERATOR"), validate_scripts=False)
     messages = [c.message for c in report.errors]
     assert not report.valid
-    assert any(m.endswith(_refusal(ctype)) for m in messages), messages
+    assert any(m.endswith(_refusal("ITERATOR")) for m in messages), messages
 
 
 def test_the_control_project_passes_without_scripts(tmp_path: Path) -> None:

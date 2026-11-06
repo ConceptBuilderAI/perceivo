@@ -33,7 +33,7 @@ class AgentC:
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         data = inp.artifact.data + "+agent"
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data=data),
-                           response_data={"agent": True})
+                           response_data={"agent": True}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -95,13 +95,45 @@ class _Run:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
 
-        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="ok"))
+        return AgentOutput(
+            artifact=Artifact(type=ArtifactType.TEXT, data="ok"), conversation_log=""
+        )
 
 
 async def test_execute_component_agent():
     res = await _execute_component(_Run(), "AGENT", Artifact(type=ArtifactType.NONE, data=None), {})
     assert res.success is True
     assert res.artifact.data == "ok"
+
+
+async def test_execute_component_agent_without_conversation_log_fails():
+    """Rule 9: an AGENT result without a log fails with VAL-AGENT-LOG."""
+
+    class _NoLog:
+        async def run(self, inp):
+            return {"artifact": None, "response_data": {}}
+
+    res = await _execute_component(
+        _NoLog(), "AGENT", Artifact(type=ArtifactType.NONE, data=None), {}
+    )
+    assert res.success is False
+    assert res.error.startswith("VAL-AGENT-LOG:")
+    assert "every return path" in res.error and '""' in res.error
+
+
+async def test_execute_component_agent_empty_conversation_log_passes():
+    class _Empty:
+        async def run(self, inp):
+            from perceivo.primitives import AgentOutput
+
+            return AgentOutput(
+                artifact=Artifact(type=ArtifactType.TEXT, data="ok"), conversation_log=""
+            )
+
+    res = await _execute_component(
+        _Empty(), "AGENT", Artifact(type=ArtifactType.NONE, data=None), {}
+    )
+    assert res.success is True
 
 
 async def test_execute_component_tool():

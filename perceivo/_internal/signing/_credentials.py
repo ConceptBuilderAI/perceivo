@@ -24,12 +24,7 @@ from perceivo._internal.signing._constants import (
     ENV_SIGNING_SECRET,
     SecretType,
 )
-from perceivo._internal.signing._secret import (
-    # Named ``_secret_bytes`` here for the same reason ``signer`` does: `_constants`
-    # cites ``perceivo._internal.signing.signer._secret_bytes`` and the bodies below
-    # call it under that spelling. The SAME function object ``_secret`` defines.
-    secret_to_key_bytes as _secret_bytes,
-)
+from perceivo._internal.signing._secret import secret_to_key_bytes
 from perceivo._internal.signing.canonical import (
     SigningError,
     canonical_audience,
@@ -100,7 +95,7 @@ class SigningCredentials:
     * ``creds.signing_secret`` returns the secret **exactly as it was passed in**,
       which for a provisioned key is the 64-hex disclosure and not the 32-byte HMAC
       key. It **must** be readable: the signer reads it, and normalises it through
-      :func:`_secret_bytes` at signing time rather than at construction, so the
+      :func:`secret_to_key_bytes` at signing time rather than at construction, so the
       credential holds one copy of one spelling. Containment here means a dump has
       to *name* the attribute, never that the value is unreachable.
     * ``creds.__getstate__()`` — and therefore ``pickle.dumps(creds)`` — still
@@ -145,7 +140,7 @@ class SigningCredentials:
         object.__setattr__(self, "signing_secret", signing_secret)
         object.__setattr__(self, "audience", canonical_audience(audience))
         # Validates shape and emptiness without retaining or exposing the value.
-        _secret_bytes(signing_secret)
+        secret_to_key_bytes(signing_secret)
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError(f"SigningCredentials is immutable; cannot set {name!r}")
@@ -211,7 +206,7 @@ class SigningCredentials:
     #
     # ⛔ **There is deliberately NO `__deepcopy__` override; one that returns `self`
     # would be a defect, not an optimisation.** `frozen` binds the
-    # *binding*, never the referent, and `_secret_bytes` admits `bytearray` and
+    # *binding*, never the referent, and `secret_to_key_bytes` admits `bytearray` and
     # `memoryview` — so a `__deepcopy__` returning `self` makes the "snapshot" ALIAS
     # the caller's buffer, and a caller that rotates that buffer in place silently
     # changes the key the copy signs with. Without the override, `deepcopy` goes
@@ -242,8 +237,8 @@ def resolve_signing_credentials(
     ``key_id`` and ``signing_secret`` fall back to ``PERCEIVO_KEY_ID`` and
     ``PERCEIVO_SIGNING_SECRET`` — they are *credentials*, and credentials belong in
     the environment. ``audience`` has **no** environment fallback and no default:
-    it is explicit configuration, supplied here or not at all. It must equal the
-    deployment's own ``HMAC_AUDIENCE``; if the two are spelled differently every
+    it is explicit configuration, supplied here or not at all. It must match the
+    audience of the deployment you are calling; if the two are spelled differently every
     signed request fails closed, which is the correct direction but is worth
     checking first when a working client suddenly 401s everywhere.
 
@@ -280,10 +275,10 @@ def resolve_signing_credentials(
         )
     if not resolved_audience:
         raise SigningError(
-            "signing credentials were configured without an audience; pass audience=... "
-            "(e.g. 'perceivo-api-prod') matching the deployment's own HMAC_AUDIENCE. "
-            "It is explicit configuration: there is no environment fallback, and it is "
-            "never a hostname and never derived from base_url."
+            "signing credentials were configured without an audience; pass audience=..., "
+            "for example 'perceivo-api-prod', matching the audience of the deployment you "
+            "are calling. The audience has no environment variable and is never derived "
+            "from a hostname or base_url."
         )
     return SigningCredentials(
         key_id=resolved_id, signing_secret=resolved_secret, audience=resolved_audience

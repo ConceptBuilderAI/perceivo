@@ -305,9 +305,10 @@ _VAL_FAMILY_OVERREACH: tuple[bytes, ...] = (
     b"VAL" + b"-CONTRACT-RESP-XYZ",
     b"VAL" + b"-CONTRACT-RESP-OUT-001",
     b"VAL" + b"-SECRET-001-X",
-    b"VAL" + b"-ENTRY-CLASS",
-    b"VAL" + b"-ENTRY-CLASS-001",
-    b"VAL" + b"-SCRIPT-EMPTY-001",
+    b"VAL" + b"-ENTRY",
+    b"VAL" + b"-ENTRY-CLASS-XYZ",
+    b"VAL" + b"-ENTRY-CLASS-001-002",
+    b"VAL" + b"-SCRIPT-EMPTY-XYZ",
     b"VAL" + b"-TYPE-001x",
     b"VAL" + b"-MAINFLOW-OUT-001-002",
 )
@@ -328,8 +329,9 @@ def test_rejects_a_longer_token_inside_an_allowed_family(tmp_path: Path, token: 
 @pytest.mark.parametrize(
     "token",
     (
-        b"VAL-ENTRY",
-        b"VAL-TYPE-001",
+        b"VAL-ENTRY-CLASS",
+        b"VAL-ENTRY-CLASS-001",
+        b"VAL-SCRIPT-EMPTY-001",
         b"VAL-CONTRACT-RESP-002",
         b"VAL-CONTRACT-OPTIONAL-001",
         b"VAL-UNVERIFIABLE-MANIFEST-001",
@@ -354,6 +356,8 @@ def test_allows_each_exact_code_shape_the_sdk_emits(tmp_path: Path, token: bytes
 def _emitted_val_codes(validator_dir: Path) -> set[str]:
     """Rule codes the validator source emits: a ``VAL-`` first argument or a ``[VAL-...]`` token."""
     bracketed = re.compile(r"\[VAL-([A-Z]+(?:-[A-Z]+)*-\d{3})\]")
+    # A whole code only: a log message or a dotted detail starts with one and is not one.
+    whole = re.compile(r"VAL-[A-Z]+(?:-[A-Z]+)*(?:-\d{3})?")
     codes: set[str] = set()
     for source in sorted(validator_dir.rglob("*.py")):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
@@ -362,7 +366,7 @@ def _emitted_val_codes(validator_dir: Path) -> set[str]:
                 and node.args
                 and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)
-                and node.args[0].value.startswith("VAL-")
+                and whole.fullmatch(node.args[0].value)
             ):
                 codes.add(node.args[0].value.removeprefix("VAL-"))
             if isinstance(node, ast.Constant) and isinstance(node.value, str):

@@ -11,7 +11,10 @@ A component is written either as a decorated ``async def``::
 
     @agent
     async def shout(input: AgentInput) -> AgentOutput:
-        return AgentOutput(artifact=Artifact(type="text", data=str(input.artifact.data).upper()))
+        return AgentOutput(
+            artifact=Artifact(type="text", data=str(input.artifact.data).upper()),
+            conversation_log="",  # required on every return; "" is valid
+        )
 
 or as a subclass of the base class::
 

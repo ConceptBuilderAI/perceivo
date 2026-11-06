@@ -48,7 +48,7 @@
   ],
   "generated_under": {
     "note": "Vectors are only meaningful relative to a named parser. The values below are what THIS repository can measure; the server parser contract is declared, not measured here.",
-    "python": "3.12.0",
+    "python": "3.11.15",
     "generator": "the reference signer's generator"
   },
   "server_parser_contract": {
@@ -72,9 +72,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations",
-      "raw_path": "/api/v1/orchestrations",
-      "canonical_path": "/api/v1/orchestrations",
+      "target": "/v1/orchestrations",
+      "raw_path": "/v1/orchestrations",
+      "canonical_path": "/v1/orchestrations",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -83,8 +83,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=51c875bbbd094551b6045415ed1e03e4c152edf55651bf5f9ca9a90963a1516d"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=ee71c0810679e5b5477186d4d1ca0444d7823b8be284a0a9bc4a07bd9e1ebdd8"
     },
     {
       "id": "v02-post-json-body",
@@ -93,9 +93,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "raw_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "canonical_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "target": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "raw_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "canonical_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
       "query_string": "",
       "body_base64": "eyJpbnB1dHMiOnsicHJvbXB0IjoiaGVsbG8ifX0=",
       "content_type": "application/json",
@@ -104,8 +104,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=77751b2f6d8e4011f0593d46cd7a2d4c4d17fd62ee849ce3f29afc4a690ff0a4"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=66d1c00a8243a671026f09cb5ad8f2b528fa2d21c7166ae19459cafe8e43b9a0"
     },
     {
       "id": "v03-query-order-is-preserved",
@@ -114,9 +114,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations?limit=10&cursor=abc&archived=false",
-      "raw_path": "/api/v1/orchestrations",
-      "canonical_path": "/api/v1/orchestrations",
+      "target": "/v1/orchestrations?limit=10&cursor=abc&archived=false",
+      "raw_path": "/v1/orchestrations",
+      "canonical_path": "/v1/orchestrations",
       "query_string": "limit=10&cursor=abc&archived=false",
       "body_base64": null,
       "content_type": null,
@@ -125,8 +125,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\nlimit=10&cursor=abc&archived=false\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=0c9943a2f844c0c957b1523dc8ff1b60bab574150a6b663a05bb86bdf057bc1c"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\nlimit=10&cursor=abc&archived=false\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=3c1734d1e379f702820e7c0c18cfb7efaadb9b7e941d0e62da19230d5b2892bf"
     },
     {
       "id": "v04-valueless-key",
@@ -135,9 +135,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/components?flag&flag=&a=1",
-      "raw_path": "/api/v1/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/components?flag&flag=&a=1",
+      "raw_path": "/v1/components",
+      "canonical_path": "/v1/components",
       "query_string": "flag&flag=&a=1",
       "body_base64": null,
       "content_type": null,
@@ -146,8 +146,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\nflag&flag=&a=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=b9d3049ec838db82e48e0816442ee15fc9b497b1d0ff0fda764929ecf182e932"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\nflag&flag=&a=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=f7b99a09524058eb8dcfc721f0988122b42f67b928e94c5d7bd312437cd82390"
     },
     {
       "id": "v05-empty-value",
@@ -156,9 +156,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/components?a=",
-      "raw_path": "/api/v1/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/components?a=",
+      "raw_path": "/v1/components",
+      "canonical_path": "/v1/components",
       "query_string": "a=",
       "body_base64": null,
       "content_type": null,
@@ -167,8 +167,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\na=\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=1281dfe7ed08073d95a7c83b9bba66524855ebf50f8826416971e99a135f0ac9"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\na=\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=15c03b2354a826291c2b4f766aa55dee0e151a4cbb472c4aa4a3e5f21771f675"
     },
     {
       "id": "v06-repeated-key",
@@ -177,9 +177,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/components?tag=zeta&tag=alpha&tag=beta",
-      "raw_path": "/api/v1/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/components?tag=zeta&tag=alpha&tag=beta",
+      "raw_path": "/v1/components",
+      "canonical_path": "/v1/components",
       "query_string": "tag=zeta&tag=alpha&tag=beta",
       "body_base64": null,
       "content_type": null,
@@ -188,8 +188,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\ntag=zeta&tag=alpha&tag=beta\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=99e079f2a8bb5edd38055d2bd8f8926a4a5d0094f18a74958c797075a4fe0f0e"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\ntag=zeta&tag=alpha&tag=beta\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=e42558f7891064ef2fa35ab3f61124047574d8db5ce780883ff7645cf7178928"
     },
     {
       "id": "v07-percent-2f-in-path",
@@ -198,9 +198,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/a%2Fb",
-      "raw_path": "/api/v1/files/a%2Fb",
-      "canonical_path": "/api/v1/files/a%2Fb",
+      "target": "/v1/files/a%2Fb",
+      "raw_path": "/v1/files/a%2Fb",
+      "canonical_path": "/v1/files/a%2Fb",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -209,8 +209,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/a%2Fb\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=5b909460d401f12d78961f9cd9bc49cf1ed413aa58555159901ce094ba78052d"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/a%2Fb\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=aa475e3a77175462496a24e63321b44988bd5a580e6d7ee9e1184b290540e129"
     },
     {
       "id": "v08-percent-encoding-case-preserved",
@@ -219,9 +219,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/a%2fb",
-      "raw_path": "/api/v1/files/a%2fb",
-      "canonical_path": "/api/v1/files/a%2fb",
+      "target": "/v1/files/a%2fb",
+      "raw_path": "/v1/files/a%2fb",
+      "canonical_path": "/v1/files/a%2fb",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -230,8 +230,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/a%2fb\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=4133b85cd23e7d92d97f64af9b3ae6fa3aeafe828e76be66d745f065d30aaa95"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/a%2fb\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=10aa9d8278851a701bea2ad7e3608701705b33bcbda139ba47eeae6a461ecc0e"
     },
     {
       "id": "v09-plus-in-query-value",
@@ -240,9 +240,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/logs?q=a+b&r=a%20b",
-      "raw_path": "/api/v1/logs",
-      "canonical_path": "/api/v1/logs",
+      "target": "/v1/logs?q=a+b&r=a%20b",
+      "raw_path": "/v1/logs",
+      "canonical_path": "/v1/logs",
       "query_string": "q=a+b&r=a%20b",
       "body_base64": null,
       "content_type": null,
@@ -251,8 +251,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/logs\nq=a+b&r=a%20b\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=86d16a64725b249450c7cd8a091603c75c9e289652498486c446c7ec06973578"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/logs\nq=a+b&r=a%20b\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=97d705e3eef1b2f8adcbaec1b49cc7d36c67c61234c9909317af1c826be7a8b3"
     },
     {
       "id": "v10-double-slash-path",
@@ -261,9 +261,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1//components",
-      "raw_path": "/api/v1//components",
-      "canonical_path": "/api/v1//components",
+      "target": "/v1//components",
+      "raw_path": "/v1//components",
+      "canonical_path": "/v1//components",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -272,8 +272,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1//components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=07f6eac1900276a89071c9218b7fb4595bfd6ca4ab7341bd2052cfd5f1d5b1c3"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1//components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=2eefe148e44932df1e25aca66e09994084e1b7570421df1b713c0c4e702867f1"
     },
     {
       "id": "v11-non-ascii-path",
@@ -282,9 +282,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/caf%C3%A9",
-      "raw_path": "/api/v1/files/caf%C3%A9",
-      "canonical_path": "/api/v1/files/caf%C3%A9",
+      "target": "/v1/files/caf%C3%A9",
+      "raw_path": "/v1/files/caf%C3%A9",
+      "canonical_path": "/v1/files/caf%C3%A9",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -293,8 +293,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/caf%C3%A9\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=9311879ad43c24ad3aa4c8bdd7225cddde151386bccb76d312fa31c30d86e851"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/caf%C3%A9\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=2207d703cfca9d75e2a43cf0b760c8f2977424ace6b8bf7a5b92b0dc8122adf3"
     },
     {
       "id": "v12-non-utf8-body",
@@ -303,9 +303,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/files/upload",
-      "raw_path": "/api/v1/files/upload",
-      "canonical_path": "/api/v1/files/upload",
+      "target": "/v1/files/upload",
+      "raw_path": "/v1/files/upload",
+      "canonical_path": "/v1/files/upload",
       "query_string": "",
       "body_base64": "//4AAWJpbmFyeQ==",
       "content_type": "application/octet-stream",
@@ -314,8 +314,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/files/upload\n\nffe5471397f25e8fa04595e2a7f53b5f7c0a874975270937f6edf5a2203bd56a\napplication/octet-stream\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=942fe6c1d3c0ea1269e376aca8c62d5ed83eaa17ac7f6207f2b942af202f7c69"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/files/upload\n\nffe5471397f25e8fa04595e2a7f53b5f7c0a874975270937f6edf5a2203bd56a\napplication/octet-stream\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=d945123667886418162dcd2786c2eecdbbf1fcb6157642fbcf3f92d06afb10af"
     },
     {
       "id": "v13-trailing-slash-significant",
@@ -324,9 +324,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations/",
-      "raw_path": "/api/v1/orchestrations/",
-      "canonical_path": "/api/v1/orchestrations/",
+      "target": "/v1/orchestrations/",
+      "raw_path": "/v1/orchestrations/",
+      "canonical_path": "/v1/orchestrations/",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -335,8 +335,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations/\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=48ad2cf7b678d500260f8dcd0e02052a67dd6b37bcce2682a40f6e81c254f82d"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations/\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=acc9f79ed9ce3159bb5884579d5686f53affb3da5b68104a757be93f2cdadd58"
     },
     {
       "id": "v14-delete-with-query",
@@ -345,9 +345,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "DELETE",
-      "target": "/api/v1/components/abc?cascade=true",
-      "raw_path": "/api/v1/components/abc",
-      "canonical_path": "/api/v1/components/abc",
+      "target": "/v1/components/abc?cascade=true",
+      "raw_path": "/v1/components/abc",
+      "canonical_path": "/v1/components/abc",
       "query_string": "cascade=true",
       "body_base64": null,
       "content_type": null,
@@ -356,8 +356,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nDELETE\n/api/v1/components/abc\ncascade=true\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=dc880605dcf6f418329e4b4eab3c31bf6c92544bf9ec829857c8d6c3e091c52d"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nDELETE\n/v1/components/abc\ncascade=true\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=f82b00983308a401189fa1a4d296ef3b8e7626adca021e80d3957b76f532f38b"
     },
     {
       "id": "v15-empty-query-element",
@@ -366,9 +366,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/components?a=1&&b=2",
-      "raw_path": "/api/v1/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/components?a=1&&b=2",
+      "raw_path": "/v1/components",
+      "canonical_path": "/v1/components",
       "query_string": "a=1&&b=2",
       "body_base64": null,
       "content_type": null,
@@ -377,8 +377,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\na=1&&b=2\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=9ae4240fae1b4ef1289e12712ff0f581846186c6cf69f4a787e67acda7028161"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\na=1&&b=2\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=72d5cb321ca991de8740d3c334f2d0f45cfc97416e93be24b2cfaec00a3c852c"
     },
     {
       "id": "v16-value-containing-equals",
@@ -387,9 +387,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/logs?filter=a=b&z=1",
-      "raw_path": "/api/v1/logs",
-      "canonical_path": "/api/v1/logs",
+      "target": "/v1/logs?filter=a=b&z=1",
+      "raw_path": "/v1/logs",
+      "canonical_path": "/v1/logs",
       "query_string": "filter=a=b&z=1",
       "body_base64": null,
       "content_type": null,
@@ -398,8 +398,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/logs\nfilter=a=b&z=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=2ccbe64508f081b595d386ff4a4857991d424237a312c4524b98a5305a703e14"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/logs\nfilter=a=b&z=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=9362663e94cbcad1f0b2b3e3804dcef9d06aa8f54a85d03a6b5bd761e5b33b01"
     },
     {
       "id": "v17-utf8-body",
@@ -408,9 +408,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/conversations",
-      "raw_path": "/api/v1/conversations",
-      "canonical_path": "/api/v1/conversations",
+      "target": "/v1/conversations",
+      "raw_path": "/v1/conversations",
+      "canonical_path": "/v1/conversations",
       "query_string": "",
       "body_base64": "eyJtZXNzYWdlIjoiY2Fmw6kg4oCUIG5hw692ZSJ9",
       "content_type": "application/json; charset=utf-8",
@@ -419,8 +419,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/conversations\n\n65783e7f01109f76f70f971e836a7da707b31573c17c350a6ef9eab2b1dbdde2\napplication/json; charset=utf-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=05715260b928c07711cbdc9f3dba2089fca90f76df387ace198dc8eecabae722"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/conversations\n\n65783e7f01109f76f70f971e836a7da707b31573c17c350a6ef9eab2b1dbdde2\napplication/json; charset=utf-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=6d1ca77942d4a86727ebc2559cad3b6d81db3a75bfb8cbd2818896153eddab36"
     },
     {
       "id": "v18-explicitly-empty-body",
@@ -429,9 +429,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/components/refresh",
-      "raw_path": "/api/v1/components/refresh",
-      "canonical_path": "/api/v1/components/refresh",
+      "target": "/v1/components/refresh",
+      "raw_path": "/v1/components/refresh",
+      "canonical_path": "/v1/components/refresh",
       "query_string": "",
       "body_base64": "",
       "content_type": "application/json",
@@ -440,8 +440,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/components/refresh\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\napplication/json\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=5fe3be9bb8cb7cee8262883ab9613fb51a587f73c8fb6d4ffa3eb6b4ddc469c8"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/components/refresh\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\napplication/json\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=9b250b3b30d7ff7a4c22b6ccdb3a2e5dc1334cbc3a20aa797bb70cad4daffd73"
     },
     {
       "id": "v19-permutation-pair-a",
@@ -450,9 +450,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/organizations?org=attacker&org=victim",
-      "raw_path": "/api/v1/organizations",
-      "canonical_path": "/api/v1/organizations",
+      "target": "/v1/organizations?org=attacker&org=victim",
+      "raw_path": "/v1/organizations",
+      "canonical_path": "/v1/organizations",
       "query_string": "org=attacker&org=victim",
       "body_base64": null,
       "content_type": null,
@@ -461,8 +461,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/organizations\norg=attacker&org=victim\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=f4a5da1c364c79d6b3d7cbc1373f361fd20d545eb809a4abd08fe8582fa8f4c9"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/organizations\norg=attacker&org=victim\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=c298778030b3764bc9e3b62a9c4854d6a51629c0cd318e1614934a42220d4028"
     },
     {
       "id": "v20-permutation-pair-b",
@@ -471,9 +471,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/organizations?org=victim&org=attacker",
-      "raw_path": "/api/v1/organizations",
-      "canonical_path": "/api/v1/organizations",
+      "target": "/v1/organizations?org=victim&org=attacker",
+      "raw_path": "/v1/organizations",
+      "canonical_path": "/v1/organizations",
       "query_string": "org=victim&org=attacker",
       "body_base64": null,
       "content_type": null,
@@ -482,8 +482,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/organizations\norg=victim&org=attacker\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=e7dddd37c478a657a88102590a2b18f3fa4400f10afdaecbcc199ad9d33fd83f"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/organizations\norg=victim&org=attacker\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=2ca93fef85fbeb87977ca75fa323f28f3949670d10e787932b8ff3e46540d2cf"
     },
     {
       "id": "v21-bare-key-order-preserved",
@@ -492,9 +492,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/components?flag=&flag&a=1",
-      "raw_path": "/api/v1/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/components?flag=&flag&a=1",
+      "raw_path": "/v1/components",
+      "canonical_path": "/v1/components",
       "query_string": "flag=&flag&a=1",
       "body_base64": null,
       "content_type": null,
@@ -503,19 +503,19 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\nflag=&flag&a=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=484245d38de82b1be29918d1664b0a53cf951f6cdf8baaf35e9ec3c4e9ca7e45"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\nflag=&flag&a=1\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=dd65238a832cbe364d4dacaf679232466f03a09a78f5f5e4123a46e8aca2dee7"
     },
     {
       "id": "v22-unreserved-escape-lowercase-hex",
-      "description": "BASE step 1 decodes UNRESERVED escapes only: '%7e' becomes '~', so the path field is '/api/v1/files/a~b'. Compare with v23 and v24: all three are ONE signature. The transform is deliberately not injective — a signature commits to an equivalence class of targets, because every member of the class reaches the origin as the same normalised path.",
+      "description": "BASE step 1 decodes UNRESERVED escapes only: '%7e' becomes '~', so the path field is '/v1/files/a~b'. Compare with v23 and v24: all three are ONE signature. The transform is deliberately not injective — a signature commits to an equivalence class of targets, because every member of the class reaches the origin as the same normalised path.",
       "audience": "perceivo-api-local",
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/a%7eb",
-      "raw_path": "/api/v1/files/a%7eb",
-      "canonical_path": "/api/v1/files/a~b",
+      "target": "/v1/files/a%7eb",
+      "raw_path": "/v1/files/a%7eb",
+      "canonical_path": "/v1/files/a~b",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -524,8 +524,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=bf847bffcf40a2882421695b2b24f85efa45cf5d3d8ea42855ab9fccb2491b76"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=d13a6aef2b65287ec4280f2b333a1e2b75110e635f87d94507a6dd4b3cac427e"
     },
     {
       "id": "v23-unreserved-escape-uppercase-hex",
@@ -534,9 +534,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/a%7Eb",
-      "raw_path": "/api/v1/files/a%7Eb",
-      "canonical_path": "/api/v1/files/a~b",
+      "target": "/v1/files/a%7Eb",
+      "raw_path": "/v1/files/a%7Eb",
+      "canonical_path": "/v1/files/a~b",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -545,8 +545,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=bf847bffcf40a2882421695b2b24f85efa45cf5d3d8ea42855ab9fccb2491b76"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=d13a6aef2b65287ec4280f2b333a1e2b75110e635f87d94507a6dd4b3cac427e"
     },
     {
       "id": "v24-literal-unreserved-character",
@@ -555,9 +555,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/files/a~b",
-      "raw_path": "/api/v1/files/a~b",
-      "canonical_path": "/api/v1/files/a~b",
+      "target": "/v1/files/a~b",
+      "raw_path": "/v1/files/a~b",
+      "canonical_path": "/v1/files/a~b",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -566,19 +566,19 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=bf847bffcf40a2882421695b2b24f85efa45cf5d3d8ea42855ab9fccb2491b76"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/files/a~b\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=d13a6aef2b65287ec4280f2b333a1e2b75110e635f87d94507a6dd4b3cac427e"
     },
     {
       "id": "v25-dot-segment-removed",
-      "description": "BASE step 2 removes dot segments (RFC 3986 5.2.4): '/api/v1/x/../components' signs as '/api/v1/components'. httpx already removes them before the wire and Envoy removes them again, so this is the fixed point of every hop — which is exactly why it is the thing to sign.",
+      "description": "BASE step 2 removes dot segments (RFC 3986 5.2.4): '/v1/x/../components' signs as '/v1/components'. httpx already removes them before the wire and Envoy removes them again, so this is the fixed point of every hop — which is exactly why it is the thing to sign.",
       "audience": "perceivo-api-local",
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/x/../components",
-      "raw_path": "/api/v1/x/../components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/x/../components",
+      "raw_path": "/v1/x/../components",
+      "canonical_path": "/v1/components",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -587,19 +587,19 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=321161e0bf86482b01f7bcab3b18abfca6ba0a987d2261b458a783a6d96fa8d5"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=101c53ace603bda8afad404245abc035201dd3e2fe7fbcae524c90b758f1791d"
     },
     {
       "id": "v26-single-dot-segment-removed",
-      "description": "'/./' is removed too: '/api/v1/./components' signs as '/api/v1/components'. Same signature as v25 and v27.",
+      "description": "'/./' is removed too: '/v1/./components' signs as '/v1/components'. Same signature as v25 and v27.",
       "audience": "perceivo-api-local",
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/./components",
-      "raw_path": "/api/v1/./components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/./components",
+      "raw_path": "/v1/./components",
+      "canonical_path": "/v1/components",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -608,19 +608,19 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=321161e0bf86482b01f7bcab3b18abfca6ba0a987d2261b458a783a6d96fa8d5"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=101c53ace603bda8afad404245abc035201dd3e2fe7fbcae524c90b758f1791d"
     },
     {
       "id": "v27-encoded-dot-segment-decode-then-remove",
-      "description": "THE STEP-ORDER DISCRIMINATOR. '%2E' is unreserved, so step 1 decodes it to '.' and step 2 must then treat it as a dot segment: '/api/v1/x/%2E%2E/components' signs as '/api/v1/components'. An implementation that removes dot segments FIRST finds none to remove and emits '/api/v1/x/../components' instead. This is the ONLY vector that separates the two orders. WARNING: this vector pins the CLIENT transform, which the specification fully determines; it is NOT evidence about what the platform's ingress does with '%2E', and it must not be read as any.",
+      "description": "THE STEP-ORDER DISCRIMINATOR. '%2E' is unreserved, so step 1 decodes it to '.' and step 2 must then treat it as a dot segment: '/v1/x/%2E%2E/components' signs as '/v1/components'. An implementation that removes dot segments FIRST finds none to remove and emits '/v1/x/../components' instead. This is the ONLY vector that separates the two orders. WARNING: this vector pins the CLIENT transform, which the specification fully determines; it is NOT evidence about what the platform's ingress does with '%2E', and it must not be read as any.",
       "audience": "perceivo-api-local",
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/x/%2E%2E/components",
-      "raw_path": "/api/v1/x/%2E%2E/components",
-      "canonical_path": "/api/v1/components",
+      "target": "/v1/x/%2E%2E/components",
+      "raw_path": "/v1/x/%2E%2E/components",
+      "canonical_path": "/v1/components",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -629,8 +629,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=321161e0bf86482b01f7bcab3b18abfca6ba0a987d2261b458a783a6d96fa8d5"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/components\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=101c53ace603bda8afad404245abc035201dd3e2fe7fbcae524c90b758f1791d"
     },
     {
       "id": "v28-key-id-mixed-case-normalised",
@@ -639,9 +639,9 @@
       "key_id_input": "0F8FAD5B-D9CB-469F-A165-70867728950E",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations",
-      "raw_path": "/api/v1/orchestrations",
-      "canonical_path": "/api/v1/orchestrations",
+      "target": "/v1/orchestrations",
+      "raw_path": "/v1/orchestrations",
+      "canonical_path": "/v1/orchestrations",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -650,8 +650,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=51c875bbbd094551b6045415ed1e03e4c152edf55651bf5f9ca9a90963a1516d"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=ee71c0810679e5b5477186d4d1ca0444d7823b8be284a0a9bc4a07bd9e1ebdd8"
     },
     {
       "id": "v29-absent-content-type-with-a-body",
@@ -660,9 +660,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/files/upload",
-      "raw_path": "/api/v1/files/upload",
-      "canonical_path": "/api/v1/files/upload",
+      "target": "/v1/files/upload",
+      "raw_path": "/v1/files/upload",
+      "canonical_path": "/v1/files/upload",
       "query_string": "",
       "body_base64": "cmF3LWJ5dGVzLW5vLWRlY2xhcmVkLXR5cGU=",
       "content_type": null,
@@ -671,8 +671,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/files/upload\n\n377caae2c1abc511d3ed74845f8e78d798a5e8c458cd21b5d0b48e3774a8e799\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=db725e1ab3a90703470951eb66830615ec0fe22cc38a9103e5791fc8fccaa9b1"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/files/upload\n\n377caae2c1abc511d3ed74845f8e78d798a5e8c458cd21b5d0b48e3774a8e799\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=78807ced50656f40c375c25cb63648f769d5658c666631c7c20cd783447f589b"
     },
     {
       "id": "v30-multipart-boundary-pair-a",
@@ -681,9 +681,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/files/upload",
-      "raw_path": "/api/v1/files/upload",
-      "canonical_path": "/api/v1/files/upload",
+      "target": "/v1/files/upload",
+      "raw_path": "/v1/files/upload",
+      "canonical_path": "/v1/files/upload",
       "query_string": "",
       "body_base64": "LS0tLS0tWA0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJyb2xlIg0KDQp2aWV3ZXINCi0tLS0tLVgtLQ0K",
       "content_type": "multipart/form-data; boundary=----X",
@@ -692,8 +692,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/files/upload\n\nfe30f7abe8fde131b11ed819c2177659dd08ef8ac6c9fc91ece3c7a38748fab8\nmultipart/form-data; boundary=----X\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=e62d0ea86910ec5d5fb6fc8b9d59e5b99d34ea735a5dea322f8a846d5f8503e8"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/files/upload\n\nfe30f7abe8fde131b11ed819c2177659dd08ef8ac6c9fc91ece3c7a38748fab8\nmultipart/form-data; boundary=----X\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=8add09b39f2158cf06bc8bb61a7ebc5c2b5a7a54d7d21e6c96c1f5c6736250c6"
     },
     {
       "id": "v31-multipart-boundary-pair-b",
@@ -702,9 +702,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/files/upload",
-      "raw_path": "/api/v1/files/upload",
-      "canonical_path": "/api/v1/files/upload",
+      "target": "/v1/files/upload",
+      "raw_path": "/v1/files/upload",
+      "canonical_path": "/v1/files/upload",
       "query_string": "",
       "body_base64": "LS0tLS0tWA0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJyb2xlIg0KDQp2aWV3ZXINCi0tLS0tLVgtLQ0K",
       "content_type": "multipart/form-data; boundary=----Y",
@@ -713,8 +713,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/files/upload\n\nfe30f7abe8fde131b11ed819c2177659dd08ef8ac6c9fc91ece3c7a38748fab8\nmultipart/form-data; boundary=----Y\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=316da4db2e1e7f009bc8b0a649a824530ba7eefb3c3014670a700071143f3517"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/files/upload\n\nfe30f7abe8fde131b11ed819c2177659dd08ef8ac6c9fc91ece3c7a38748fab8\nmultipart/form-data; boundary=----Y\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=e0d9ba56ae878b3c90ef15c6a40e91d59bf3054209446b50a7dcc34b49e953cd"
     },
     {
       "id": "v32-charset-pair-a",
@@ -723,9 +723,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "raw_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "canonical_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "target": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "raw_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "canonical_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
       "query_string": "",
       "body_base64": "eyJpbnB1dHMiOnsicHJvbXB0IjoiaGVsbG8ifX0=",
       "content_type": "application/json; charset=utf-8",
@@ -734,8 +734,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json; charset=utf-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=802441b3f4cbaf20cc1f47f925d6c5602262e79d2eb9f895db5bd177482cd01c"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json; charset=utf-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=d962730d07db3b37eb41cabc606edc644294e1cdc3cfced1336e5e6ff223d90d"
     },
     {
       "id": "v33-charset-pair-b",
@@ -744,9 +744,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "raw_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "canonical_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "target": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "raw_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "canonical_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
       "query_string": "",
       "body_base64": "eyJpbnB1dHMiOnsicHJvbXB0IjoiaGVsbG8ifX0=",
       "content_type": "application/json; charset=UTF-8",
@@ -755,8 +755,8 @@
       "canonical_organization": "",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json; charset=UTF-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=f065fd3de4174ff012ea95e3e026e7173ca53a679efb86e40e42e625f7b30707"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json; charset=UTF-8\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=870aa845bb232f75a9544b7818e15009539aee6a2e07b2c90e563427348ae08a"
     },
     {
       "id": "v34-organization-present",
@@ -765,9 +765,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "POST",
-      "target": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "raw_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
-      "canonical_path": "/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "target": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "raw_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
+      "canonical_path": "/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run",
       "query_string": "",
       "body_base64": "eyJpbnB1dHMiOnsicHJvbXB0IjoiaGVsbG8ifX0=",
       "content_type": "application/json",
@@ -776,8 +776,8 @@
       "canonical_organization": "8c7e2b41-5d93-4a06-bf12-3e9d70a5c684",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/api/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json\n8c7e2b41-5d93-4a06-bf12-3e9d70a5c684\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=8379d2bde5a346af9dfa0880bb9dd02af3c88235443d79fbf85626e70bcbb590"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nPOST\n/v1/orchestrations/9efa4550-e04e-4624-a6f2-684af0330f23/run\n\n69f30c7f81f4844102051f8879cdb91b34bd8974f98b8bcec5b074ca4f76f3cf\napplication/json\n8c7e2b41-5d93-4a06-bf12-3e9d70a5c684\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=169b50b644cf5649874f5ffec076fcca495bd501ff3d7e1bb2d74f0323e3fd28"
     },
     {
       "id": "v35-organization-pair-a",
@@ -786,9 +786,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations",
-      "raw_path": "/api/v1/orchestrations",
-      "canonical_path": "/api/v1/orchestrations",
+      "target": "/v1/orchestrations",
+      "raw_path": "/v1/orchestrations",
+      "canonical_path": "/v1/orchestrations",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -797,8 +797,8 @@
       "canonical_organization": "8c7e2b41-5d93-4a06-bf12-3e9d70a5c684",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n8c7e2b41-5d93-4a06-bf12-3e9d70a5c684\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=afb036e5d7379b356cd2233ef0b734c463a1d1cce3f00ae0161bba7d615f6332"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n8c7e2b41-5d93-4a06-bf12-3e9d70a5c684\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=73b01d23acd990e52afdc4aecb2f0695c70bece9ff947059af78b9e5270c6052"
     },
     {
       "id": "v36-organization-pair-b",
@@ -807,9 +807,9 @@
       "key_id_input": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "method": "GET",
-      "target": "/api/v1/orchestrations",
-      "raw_path": "/api/v1/orchestrations",
-      "canonical_path": "/api/v1/orchestrations",
+      "target": "/v1/orchestrations",
+      "raw_path": "/v1/orchestrations",
+      "canonical_path": "/v1/orchestrations",
       "query_string": "",
       "body_base64": null,
       "content_type": null,
@@ -818,16 +818,16 @@
       "canonical_organization": "1a4f6d20-9e3b-47c8-85af-b62d0c17e995",
       "timestamp": "1767225600",
       "nonce": "sT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1a4f6d20-9e3b-47c8-85af-b62d0c17e995\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=28c1f7bde20847d2900f79281b42ccdd8209639cc9dbb41c4663fe395aff3144"
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1a4f6d20-9e3b-47c8-85af-b62d0c17e995\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=5027f8fa2dc5e55a90b42ceb7c75b64dd584c8bc4f2ced38f77ecd985230e355"
     }
   ],
   "negative_vectors": [
     {
       "id": "n01-six-field-downgrade",
       "description": "THE SIX-FIELD DOWNGRADE. A six-field string for the SAME request, correctly signed. A verifier that accepts it leaves every other field present in its own canonicaliser and bound to nothing. Refuse on the field count BEFORE comparing digests: eleven fields, ten separators, no trailing newline.",
-      "canonical_request": "GET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=a6aa27834a573b3ba4f774caddaccd2ee7257fdf4255d05478e20338b8cfe834",
+      "canonical_request": "GET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=8ed8f544f28a9f3c0be30fa76af11c2ccff4967a4c1f70e2afe2100adf889e7d",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -840,8 +840,8 @@
     {
       "id": "n02-nine-field-downgrade",
       "description": "A NINE-field string -- the eleven fields without Content-Type and organization, which a partially updated implementation emits. Same rule: the field count is checked, not tolerated.",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=d78db1ea9101f46e0daf685b34b556db60e2c3d160c3f160d968cc9789f7390a",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=27a69dc02ea210832831b29cfe0b39f367e3cf268f277074948f6c812117db21",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -854,8 +854,8 @@
     {
       "id": "n03-wrong-domain-separator",
       "description": "Field 1 is 'perceivo-hmac-v2'. ⛔ ELEVEN FIELDS -- the arity is CORRECT here, deliberately, so that the only thing refusing this string is the domain comparison itself. The domain separator is a CONSTANT and is never configurable; it must be compared for exact equality so a signature minted for some future scheme with the same secret cannot be replayed into this one.",
-      "canonical_request": "perceivo-hmac-v2\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=656e39168691f36718dfbdeaadbee18d5aac133ba92693938c145a2d89c6296b",
+      "canonical_request": "perceivo-hmac-v2\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=53645de57765145e3debfae86ff0e2239c9c66ba10bfbce3ab9a7127a394939b",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -868,8 +868,8 @@
     {
       "id": "n04-audience-mismatch",
       "description": "Field 2 is 'perceivo-api-prod' where this verifier is configured for 'perceivo-api-local'. ⛔ ELEVEN FIELDS, so the arity check cannot be what refuses it. Correctly signed, and refused: this is the cross-origin replay the audience exists to stop. The verifier compares field 2 to ITS OWN configured audience -- never to the request's Host header, which the attacker chooses.",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-prod\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=3bb353bfebf2c80b779ec315c914da054718b831293017928e455d2c51f58e6c",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-prod\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=bca717be03aecad20bd3982be514eb51a91a44b3486fab6514ad60b83f8a298e",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -882,8 +882,8 @@
     {
       "id": "n05-key-id-mismatch",
       "description": "Field 3 is '3d1c1a7e-6b54-4b0e-9a2d-8c5f0e21b4aa' while the bearer header names '0f8fad5b-d9cb-469f-a165-70867728950e', whose secret was used. ⛔ ELEVEN FIELDS, so the arity check cannot be what refuses it. Correctly signed, and refused: the verifier compares field 3 to the id of the key it actually resolved the secret from, so a signature cannot be presented under a different identity.",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n3d1c1a7e-6b54-4b0e-9a2d-8c5f0e21b4aa\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=086e8dcb1684340ebd889c75b7f247dd4215ab1d75a34291451f83584a0bfa9c",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n3d1c1a7e-6b54-4b0e-9a2d-8c5f0e21b4aa\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=1eb722e689e806c1335bf2371bbb736205f6c4edfac3a2d326079594980d997f",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -896,8 +896,8 @@
     {
       "id": "n06-ten-field-downgrade",
       "description": "⛔ THE ONE AN ATTACKER TRIES FIRST. A TEN-field string -- the eleven fields with field 9 OMITTED rather than empty. It is also exactly what a signer lacking field 9 emits on EVERY request, so this row is the difference between a bare 401 naming no cause and an arity denial a customer can diagnose against the published table. Accepting it means field 9 is unbound and a captured signature is re-aimable at another tenant. ⭐ Note what it is NOT: it is not v01's string, because v01 signs field 9 as the EMPTY string and this one omits the field. Empty and absent are the same VALUE and different ARITIES, and only the arity check can tell them apart.",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=873362508e84a2d236ffa70b418d65aefe488b9b0b7e1078fb3f6c55a8189b70",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=2eba2062672cd7c5bfeff593614a50d2eee10ed835bdfc3ac8a5f4928d4eaa9e",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "",
@@ -910,8 +910,8 @@
     {
       "id": "n07-organization-metadata-unbound",
       "description": "⛔ THE ROW THAT PROVES FIELD 9 IS BOUND RATHER THAN MERELY SIGNED, and the only row in this list that survives every check before the mac. Eleven fields; fields 1, 2 and 3 are all correct; the mac is correct. Field 9 names '1a4f6d20-9e3b-47c8-85af-b62d0c17e995' while the edge presented '8c7e2b41-5d93-4a06-bf12-3e9d70a5c684' -- see presented_organization. A verifier must re-derive field 9 from the SIGNED string AFTER compare_digest and refuse the disagreement (signature_metadata_unbound), exactly as it already does for the timestamp and the nonce. ⛔ It must NOT do this in the prelude: before the mac, BOTH sides of that comparison are client-asserted, so the check would compare attacker input against attacker input and prove nothing at all. An implementation that signs field 9 and never re-derives it passes every other row in this file and fails only this one -- which is why it exists.",
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1a4f6d20-9e3b-47c8-85af-b62d0c17e995\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=28c1f7bde20847d2900f79281b42ccdd8209639cc9dbb41c4663fe395aff3144",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n1a4f6d20-9e3b-47c8-85af-b62d0c17e995\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=5027f8fa2dc5e55a90b42ceb7c75b64dd584c8bc4f2ced38f77ecd985230e355",
       "verifier_audience": "perceivo-api-local",
       "verifier_key_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
       "presented_organization": "8c7e2b41-5d93-4a06-bf12-3e9d70a5c684",
@@ -1055,8 +1055,8 @@
       "secret_input_kind": "hex-disclosure",
       "hmac_key_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f00123456789abcdeffedcba9876543210",
       "hmac_key_length_bytes": 32,
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=b84b4ca19bcd1bea37014113e210edd6bb3c84a011683c2c1f70d6c6cab3c5e4",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=85818b89a0e9dc3fc15c9d20a72593970eb35441a19b4bc4bd5115d1488f53a5",
       "must_verify": true,
       "signature_equals_vector": null
     },
@@ -1067,8 +1067,8 @@
       "secret_input_kind": "hex-disclosure-encoded-as-utf8",
       "hmac_key_hex": "30663165326433633462356136393738383739366135623463336432653166303031323334353637383961626364656666656463626139383736353433323130",
       "hmac_key_length_bytes": 64,
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=016e890e3ceaae7de71bc05a7ff1d31ddbd52e3b5edb0b64854aba4138367190",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=80eec7a955b2f0c0a72b4c18f03e624c20618d83a568d3509425d612ab0a911a",
       "must_verify": false,
       "signature_equals_vector": null
     },
@@ -1079,8 +1079,8 @@
       "secret_input_kind": "hex-disclosure",
       "hmac_key_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f00123456789abcdeffedcba9876543210",
       "hmac_key_length_bytes": 32,
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=b84b4ca19bcd1bea37014113e210edd6bb3c84a011683c2c1f70d6c6cab3c5e4",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=85818b89a0e9dc3fc15c9d20a72593970eb35441a19b4bc4bd5115d1488f53a5",
       "must_verify": true,
       "signature_equals_vector": "t01-hex-disclosure-decoded"
     },
@@ -1091,8 +1091,8 @@
       "secret_input_kind": "utf8-text",
       "hmac_key_hex": "706572636569766f2d746573742d7369676e696e672d7365637265742d7631",
       "hmac_key_length_bytes": 31,
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=51c875bbbd094551b6045415ed1e03e4c152edf55651bf5f9ca9a90963a1516d",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=ee71c0810679e5b5477186d4d1ca0444d7823b8be284a0a9bc4a07bd9e1ebdd8",
       "must_verify": true,
       "signature_equals_vector": "v01-get-empty-body-empty-query"
     },
@@ -1103,8 +1103,8 @@
       "secret_input_kind": "utf8-text",
       "hmac_key_hex": "7a663165326433633462356136393738383739366135623463336432653166303031323334353637383961626364656666656463626139383736353433323130",
       "hmac_key_length_bytes": 64,
-      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/api/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
-      "signature": "v1=6f28a98e4f7e8214b0936b8455dc72919d1b62f54434c39abbd1d534a267ebdd",
+      "canonical_request": "perceivo-hmac-v1\nperceivo-api-local\n0f8fad5b-d9cb-469f-a165-70867728950e\nGET\n/v1/orchestrations\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\n\n1767225600\nsT8kQ2vX7wLpR4nB1mZ6yH0j",
+      "signature": "v1=df438c2557f0056f1833074efbc0f04b525d35f0b148bf971bc505098b6cf464",
       "must_verify": true,
       "signature_equals_vector": null
     }

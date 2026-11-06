@@ -1,4 +1,4 @@
-"""Structural checks: mainflow, END connections, FSM depth."""
+"""Structural checks: START/END counts, END connections, FSM depth."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from .._report import ValidationCheck
-from ._constants import MAINFLOW_COMPONENT_TYPES, MAX_FSM_DEPTH
+from ._constants import MAX_FSM_DEPTH
 
 
 def _validate_mainflow_structure(
@@ -40,26 +40,9 @@ def _validate_mainflow_structure(
             )
         )
 
+    # Which types may sit on the chain is the port-mode rules' (``_mode_rules``).
     mainflow_edges = [e for e in edges if e.get("kind", e.get("edge_kind", "")) == "MAINFLOW"]
     port_map = {p["id"]: p for p in ports}
-    for edge in mainflow_edges:
-        target_port = port_map.get(edge.get("target_port_id", ""))
-        if target_port:
-            target_type = node_type(target_port.get("node_id", ""))
-            if target_type and target_type not in MAINFLOW_COMPONENT_TYPES | {"START", "END"}:
-                checks.append(
-                    ValidationCheck(
-                        id=f"ORCH-FLOW-{len(checks) + 3:03d}",
-                        severity="error",
-                        category="graph",
-                        title="Invalid mainflow component",
-                        message=f"{target_type} is not valid on the mainflow. "
-                        f"Valid types: {', '.join(sorted(MAINFLOW_COMPONENT_TYPES))}",
-                    )
-                )
-
-    # Appended after the loop on purpose: the ids above are positional
-    # (``len(checks) + 3``), so extending before it would renumber them.
     checks.extend(_mainflow_leaving_end(mainflow_edges, port_map, node_type))
     return checks
 
@@ -115,20 +98,9 @@ def _validate_end_connections(
         if not source_port:
             continue
 
-        source_type = node_type(source_port.get("node_id", ""))
-        if source_type and source_type not in MAINFLOW_COMPONENT_TYPES:
-            checks.append(
-                ValidationCheck(
-                    id=f"ORCH-END-{len(checks) + 1:03d}",
-                    severity="error",
-                    category="graph",
-                    title="Invalid END connection",
-                    message=f"END node receives from {source_type}, which is not a mainflow component.",
-                )
-            )
-
-        # A bidirectional state port expects a response END will never send; the direction
-        # rule misses it because a state port is a legal edge source.
+        # Which node may feed END is the port-mode rules' (``_mode_rules``). A
+        # bidirectional state port expects a response END will never send; the
+        # direction rule misses it because a state port is a legal edge source.
         if (source_port.get("port_type") or "").strip().lower() == "state":
             key = source_port.get("key") or source_port.get("name") or source_port.get("id")
             checks.append(

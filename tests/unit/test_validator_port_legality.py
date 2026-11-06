@@ -22,12 +22,12 @@ def _ids(report, prefix):
 
 
 # ---------------------------------------------------------------------------
-# R1 — a TOOL may not sit on the mainflow (server ALLOWED_MAINFLOW_TYPES)
+# R1 — a TOOL in Pass-through sits on the chain like an AGENT
 # ---------------------------------------------------------------------------
 
 
 def _mainflow_chain(middle_type):
-    """START -> <middle> -> END, the middle node carrying mainflow on its in port."""
+    """START -> <middle> -> END, the middle node handing on through its ``virtual`` out."""
     nodes = [
         {"id": "s", "component_type": "START"},
         {"id": "m", "component_type": middle_type},
@@ -37,22 +37,22 @@ def _mainflow_chain(middle_type):
         {"id": "s_ext", "node_id": "s", "port_type": "external_in"},
         {"id": "s_out", "node_id": "s", "port_type": "out"},
         {"id": "m_in", "node_id": "m", "port_type": "in"},
+        {"id": "m_out", "node_id": "m", "port_type": "out", "virtual": True},
         {"id": "e_in", "node_id": "e", "port_type": "in"},
         {"id": "e_ext", "node_id": "e", "port_type": "external_out"},
     ]
     edges = [
         {"source_port_id": "s_out", "target_port_id": "m_in", "kind": "MAINFLOW"},
-        {"source_port_id": "m_in", "target_port_id": "e_in", "kind": "MAINFLOW"},
+        {"source_port_id": "m_out", "target_port_id": "e_in", "kind": "MAINFLOW"},
     ]
     return nodes, ports, edges
 
 
-def test_tool_on_the_mainflow_is_rejected():
-    """The server: "Mainflow component must be AGENT, FSM, LAYER, ADAPTER,
-    ORCHESTRATION (found TOOL)". TOOL was removed because it has no
-    phantom out-port to carry the continuation; the SDK kept it."""
+def test_tool_on_the_chain_is_accepted():
+    """TOOL is placeable on the chain in Pass-through, as the server accepts."""
     report = _report(*_mainflow_chain("TOOL"))
-    assert _ids(report, "ORCH-FLOW"), [c.message for c in report.errors]
+    assert _ids(report, "ORCH-FLOW") == [], [c.message for c in report.errors]
+    assert report.valid, [c.message for c in report.errors]
 
 
 def test_agent_on_the_mainflow_is_still_accepted():
@@ -111,15 +111,14 @@ def test_invoke_port_types_may_source_with_in_direction():
         assert _ids(report, "ORCH-DIR") == [], (port_type, [c.message for c in report.errors])
 
 
-def test_mainflow_may_leave_the_in_port_of_a_bidirectional_type():
-    """The mainflow pass-through: being on the mainflow splits an AGENT's
-    bidirectional in port into an in port and a phantom out port, so a MAINFLOW
-    edge leaving it is legal. Mirrors the server's bidirectional_types clause."""
+def test_mainflow_may_not_leave_an_in_port():
+    """A chain hop leaves the node's ``virtual`` out; one drawn out of its IN port is refused."""
     nodes, ports, edges = _mainflow_chain("AGENT")
     for port in ports:
         port["direction"] = "in" if port["port_type"] in ("in", "external_in") else "out"
+    edges[1]["source_port_id"] = "m_in"
     report = _report(nodes, ports, edges)
-    assert _ids(report, "ORCH-DIR") == [], [c.message for c in report.errors]
+    assert _ids(report, "ORCH-DIR"), [c.message for c in report.errors]
 
 
 def test_a_port_that_declares_no_direction_is_judged_on_its_port_type():

@@ -15,6 +15,7 @@ __all__ = [
     "ContextError",
     "NotFoundError",
     "PerceivoError",
+    "PortNotConnectedError",
     "ServiceError",
 ]
 
@@ -29,6 +30,32 @@ class ConfigurationError(PerceivoError):
     The defect is in what the component declared, so it is not retryable and
     fails the same way on every attempt.
     """
+
+
+class PortNotConnectedError(ConfigurationError, ValueError):
+    """``perceivo.flow.invoke`` was called on a port with nothing wired to it.
+
+    Executors that enumerate optional state ports catch this type to learn that
+    a port is unwired. It subclasses ``ValueError`` because the orchestration
+    engine has always raised a bare ``ValueError`` here, so existing
+    ``except ValueError`` handlers keep working.
+
+    Example::
+
+        import perceivo
+        from perceivo.types import PortNotConnectedError
+
+        try:
+            state = await perceivo.flow.invoke("state", {"op": "load"})
+        except PortNotConnectedError as err:
+            perceivo.log.info("no state port wired", port=err.port_name)
+            state = None
+    """
+
+    def __init__(self, port_name: str, node_id: str) -> None:
+        super().__init__(f"No connection found for port {port_name} on node {node_id}")
+        self.port_name = port_name
+        self.node_id = node_id
 
 
 class NotFoundError(PerceivoError):

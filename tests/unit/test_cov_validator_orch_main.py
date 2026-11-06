@@ -27,7 +27,8 @@ def _start_agent_end():
     ports = [
         {"id": "ps_out", "node_id": "s", "direction": "out", "port_type": "out"},
         {"id": "pa_in", "node_id": "a", "direction": "in", "port_type": "in"},
-        {"id": "pa_out", "node_id": "a", "direction": "out", "port_type": "out"},
+        # The AGENT's Pass-through out: a port of the placement, not the component.
+        {"id": "pa_out", "node_id": "a", "direction": "out", "port_type": "out", "virtual": True},
         {"id": "pe_in", "node_id": "e", "direction": "in", "port_type": "in"},
     ]
     edges = [
@@ -148,6 +149,7 @@ def test_main_project_dir_runs_script_validation(tmp_path):
             "  - id: pa_out\n"
             "    node_id: a\n"
             "    port_type: out\n"
+            "    virtual: true\n"
             "  - id: pe_in\n"
             "    node_id: e\n"
             "    port_type: in\n"
@@ -172,14 +174,13 @@ def test_main_project_dir_skip_script_validation(tmp_path):
             "  - id: a\n"
             "    component_type: AGENT\n"
             "    script: agent.py\n"
+            "    config:\n"
+            "      mainflow_target_node_ref: e\n"
             "  - id: e\n"
             "    component_type: END\n"
             "edges:\n"
             "  - source_port_id: ps_out\n"
             "    target_port_id: pa_in\n"
-            "    kind: MAINFLOW\n"
-            "  - source_port_id: pa_out\n"
-            "    target_port_id: pe_in\n"
             "    kind: MAINFLOW\n"
             "ports:\n"
             "  - id: ps_out\n"
@@ -188,9 +189,6 @@ def test_main_project_dir_skip_script_validation(tmp_path):
             "  - id: pa_in\n"
             "    node_id: a\n"
             "    port_type: in\n"
-            "  - id: pa_out\n"
-            "    node_id: a\n"
-            "    port_type: out\n"
             "  - id: pe_in\n"
             "    node_id: e\n"
             "    port_type: in\n"

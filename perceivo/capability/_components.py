@@ -12,7 +12,8 @@ The platform calls each method with these arguments:
   ``current_traffic_plan``, ``aggregated_scores``, ``model_stats``,
   ``config``, ``family_config``, ``context_type``, ``resource_id`` and the
   statistics ``resource_stats`` (``None``), ``orchestration_stats``
-  (``{}``), ``review_stats`` (``None``) and ``billing_usage``; it returns a
+  (``{}``), ``review_stats`` (``None``) and ``billing_usage`` (``None``);
+  none of the four is currently supplied by the platform. It returns a
   dict whose ``allocations`` the platform applies. ``model_stats``,
   ``config`` and ``family_config`` are empty dicts.
 * ``score_execution(context)``: ``context`` carries ``execution_events``,
@@ -154,8 +155,8 @@ class EvaluatorComponent(ABC):
             resource_stats: ``None``; not supplied.
             orchestration_stats: An empty dict; not supplied.
             review_stats: ``None``; not supplied.
-            billing_usage: The organization's orchestration usage over the
-                last 24 hours, or ``None`` when that read fails.
+            billing_usage: Not currently supplied by the platform; always
+                ``None``.
 
         Returns:
             A dict the platform reads for ``allocations``, the plan to apply as a

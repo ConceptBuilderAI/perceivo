@@ -52,21 +52,21 @@ def _malformed_record(tmp_path: Path) -> Path:
 
 
 def _unnested(tmp_path: Path) -> Path:
-    return _graph(_project(tmp_path, out_hop=True), _agent(component_type="ORCHESTRATION"))
+    return _graph(_project(tmp_path), _agent(component_type="ORCHESTRATION"))
 
 
 def _missing_script(tmp_path: Path) -> Path:
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path)
     (project / "agent.py").unlink()
     return project
 
 
 def _mistyped_metadata(tmp_path: Path) -> Path:
-    return _graph(_project(tmp_path, out_hop=True), _agent(component_metadata={"tags": 5}))
+    return _graph(_project(tmp_path), _agent(component_metadata={"tags": 5}))
 
 
 def _unparsable_graph(tmp_path: Path) -> Path:
-    project = _project(tmp_path, out_hop=True)
+    project = _project(tmp_path)
     (project / "orchestration.yaml").write_text("nodes: [\n", encoding="utf-8")
     return project
 
@@ -104,7 +104,7 @@ def test_export_reports_a_refusal_as_one_line(
 
 
 def test_export_reports_an_output_directory_that_does_not_exist(tmp_path: Path) -> None:
-    project = _project(_src(tmp_path), out_hop=True)
+    project = _project(_src(tmp_path))
     out = tmp_path / "absent" / "out.json"
     _refused(CliRunner().invoke(main, ["export", str(project), "-o", str(out)]), str(out))
 
@@ -120,7 +120,7 @@ def test_a_defect_keeps_its_traceback(tmp_path: Path, monkeypatch: pytest.Monkey
         raise RuntimeError("an SDK defect")
 
     monkeypatch.setattr(orchestration_bundle, "orchestration_to_bundle", defect)
-    project = _project(_src(tmp_path), out_hop=True)
+    project = _project(_src(tmp_path))
     result = CliRunner().invoke(main, ["export", str(project), "-o", str(tmp_path / "out.json")])
     assert result.exit_code == 1
     assert isinstance(result.exception, RuntimeError)

@@ -27,6 +27,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from ...types.errors import ConfigurationError
+
 
 class MockMilvus:
     """In-memory stand-in for the organization's Milvus vector database."""
@@ -92,8 +94,8 @@ class MockMilvus:
         **_: Any,
     ) -> list[list[dict[str, Any]]]:
         stored = self._collections.get(collection_name, [])
-        lower_is_better = self._metrics.get(collection_name, "COSINE") == "L2"
         results: list[list[dict[str, Any]]] = []
+        lower_is_better = self._metrics.get(collection_name, "COSINE") == "L2"
         for _q in query_vectors or [[]]:
             if stored:
                 hits = [
@@ -152,19 +154,22 @@ def _ranked_distance(rank: int, lower_is_better: bool) -> float:
 def _seeded_collections(raw: Any) -> dict[str, list[dict[str, Any]]]:
     """Build the starting store from the ``collections`` seed key.
 
-    Accepts a list of collection names, or a mapping of name to its documents.
-    Anything else seeds nothing.
+    Accepts a list of collection names, or a mapping of name to its documents. A
+    document may be a bare string, taken as its text. Any other shape is refused.
     """
     if isinstance(raw, (list, tuple)):
         return {str(name): [] for name in raw if isinstance(name, str) and name}
-    if not isinstance(raw, dict):
+    if not raw:
         return {}
+    if not isinstance(raw, dict):
+        raise ConfigurationError(
+            "mocks.seed.milvus.collections must be a list of names or map a name to its documents"
+        )
     store: dict[str, list[dict[str, Any]]] = {}
     for name, documents in raw.items():
         entries: list[dict[str, Any]] = []
         for i, doc in enumerate(documents if isinstance(documents, (list, tuple)) else []):
-            if not isinstance(doc, dict):
-                continue
+            doc = doc if isinstance(doc, dict) else {"text": str(doc)}
             entries.append(
                 {
                     "id": str(doc.get("id") or f"{name}-{i}"),

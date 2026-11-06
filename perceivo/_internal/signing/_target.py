@@ -3,10 +3,9 @@
 This module holds the functions that operate on the *request line* — the
 origin-form target an HTTP client puts on the wire — and the percent-escape and
 dot-segment machinery they alone use. ``canonical`` keeps the per-field builders
-and the assembly of the eleven-field string, and re-exports every name here so
-``from perceivo._internal.signing.canonical import canonical_path`` (and the
-private ``_decode_unreserved`` / ``_remove_dot_segments`` that the vector tests
-reach for) resolve from there.
+and the assembly of the eleven-field string, and re-exports the public names here
+so ``from perceivo._internal.signing.canonical import canonical_path`` resolves
+from there.
 
 Pure functions over bytes; no secret passes through this module.
 """
@@ -58,7 +57,7 @@ def split_target(target: bytes | str) -> tuple[str, str]:
     """Split an origin-form request target into ``(raw_path, query_string)``.
 
     ``target`` is the bytes an HTTP client puts on the request line — e.g.
-    ``/api/v1/orchestrations?limit=10``. The split is on the **first** ``?``; the
+    ``/v1/orchestrations?limit=10``. The split is on the **first** ``?``; the
     ``?`` belongs to neither field.
 
     Raises:

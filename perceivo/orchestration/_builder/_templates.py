@@ -39,7 +39,9 @@ def create(
     orch = Orchestration(name, description=description or "A simple orchestration")
 
     start = orch.add_node("start", "START", script="start.py", manifest="start.yaml")
-    agent = orch.add_node("agent", "AGENT", script="agent.py", manifest="agent.yaml")
+    agent = orch.add_node(
+        "agent", "AGENT", script="agent.py", manifest="agent.yaml", mode="pass_through"
+    )
     end = orch.add_node("end", "END", script="end.py", manifest="end.yaml")
     orch.add_edge(start, agent)
     orch.add_edge(agent, end)
@@ -149,6 +151,7 @@ def _scaffold_from_template(
             manifest=f"{nname}.yaml",
             extra_ports=None if override is not None else invoke_ports.get(nname),
             ports=override,
+            mode="respond" if nname in invoke_only else "pass_through" if nname in chain else None,
         )
         node_objs[nname] = n
 
@@ -167,9 +170,17 @@ def _scaffold_from_template(
 
     for node_def in tpl["nodes"]:
         prebuilt = node_def.get("prebuilt")
+        tool_ports = [p["name"] for p in invoke_ports.get(node_def["name"], [])]
+        if not prebuilt and tool_ports and node_def["type"].upper() == "AGENT":
+            # An AGENT that invokes tools must call each tool port it declares
+            # (VAL-PORT-UNUSED); the blank skeleton calls none, so it gets the
+            # prebuilt agent body, which does.
+            prebuilt = "tool_pipeline"
         if prebuilt:
             # Use prebuilt component (copy from prebuilt dir)
-            _write_prebuilt(path, node_def["name"], prebuilt, node_def["type"])
+            _write_prebuilt(
+                path, node_def["name"], prebuilt, node_def["type"], tool_ports=tool_ports
+            )
         else:
             _create_component(node_def["name"], node_def["type"], str(path))
 
@@ -220,8 +231,8 @@ _ENV_TEMPLATE = """\
 
 
 _ORCHESTRATION_TEMPLATES: dict[str, dict[str, Any]] = {
-    # A TOOL has no phantom out-port, so it cannot sit on the mainflow; these
-    # pipelines put an AGENT there and invoke the tools from it.
+    # These pipelines put an AGENT on the chain and call the tools from it, each
+    # tool in Respond mode.
     "rag-ingest": {
         "description": "RAG ingestion pipeline: read PDF, split text, embed, upsert into Milvus",
         "nodes": [

@@ -1,14 +1,11 @@
 """``validate_component``: decorator recognition, entry points, and the manifest
 branches reached through them.
 
-Split out of ``test_cov_validators_core.py``
-along the banner comment that was already there. Nothing changed in the move.
-
-This is the validator's front door -- it takes component source as a string,
-parses it, works out which decorator and entry class it declares, and then runs
-the manifest and port checks against what it found. The tests here are about
-that first half: what the parser recognises, what it rejects, and which
-downstream check each recognition path reaches.
+Split out of ``test_cov_validators_core.py``. The verdicts are the vendored
+platform validator's (``perceivo/validator/_platform``): what the parser
+recognises, what it rejects, and which check each recognition path reaches.
+Where a test asserts only "no error", the verdict is left out on purpose: under
+the full profile a warning (no ports, no conversation_log) still refuses.
 """
 
 from __future__ import annotations
@@ -17,12 +14,14 @@ import textwrap
 
 from perceivo.validator._component import validate_source
 
-# ===========================================================================
-# component.validate_component — decorator / manifest / helper branches
-# ===========================================================================
+# Under the platform's "full" profile a warning refuses too: give fragments ports.
+ONE_PORT = [{"name": "input", "port_type": "in"}]
+FSM_PORTS = [*ONE_PORT, {"name": "policy", "port_type": "policy"}]
 
 
 def _dedent_validate(script: str, ctype: str = "AGENT", **kwargs):
+    if kwargs.get("manifest_yaml") is None:
+        kwargs.setdefault("ports", FSM_PORTS if ctype == "FSM" else ONE_PORT)
     return validate_source(script=textwrap.dedent(script), component_type=ctype, **kwargs)
 
 
@@ -33,14 +32,15 @@ def test_component_direct_decorator_name_valid():
         from perceivo import agent
         @agent
         async def my_agent(inp):
-            return None
+            return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         """
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert not report.errors, [c.message for c in report.errors]
 
 
-def test_component_decorator_call_form_valid():
-    # @perceivo.agent() call form recognized.
+def test_component_decorator_call_form_is_not_an_entry_point():
+    # The platform validator recognises ``@perceivo.agent``, not the call form
+    # ``@perceivo.agent()``; the SDK reports what the platform reports.
     report = _dedent_validate(
         """
         import perceivo
@@ -49,33 +49,27 @@ def test_component_decorator_call_form_valid():
             return None
         """
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert [(c.id, c.severity) for c in report.errors] == [("VAL-ENTRY-CLASS-001", "error")]
 
 
-def test_component_entry_class_bare_name_is_rejected():
-    # ENTRY_CLASS = SomeName (an ast.Name, not a string constant). The sandbox
-    # does getattr(module, module.ENTRY_CLASS), which raises TypeError for a
-    # class object, so a component written this way cannot start in the cloud
-    # even though it loads under a lenient local loader. The validator must not
-    # be the gate that lets it through.
+def test_component_entry_class_bare_name_is_refused():
+    # ENTRY_CLASS = SomeName (an ast.Name, not a string constant). The platform's
+    # validator accepts it; the published 1.0.0 refused it and the local runner
+    # cannot load it, so the SDK keeps the refusal.
     report = _dedent_validate(
         """
         import perceivo
         class X(perceivo.primitives.Agent):
             async def run(self, inp):
-                return None
+                return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         ENTRY_CLASS = X
         """
     )
-    assert not report.valid
-    messages = " ".join(c.message for c in report.errors)
-    assert "ENTRY_CLASS = X" in messages, messages
-    assert 'ENTRY_CLASS = "X"' in " ".join(c.suggestion or "" for c in report.errors)
+    assert [c.id for c in report.errors] == ["VAL-ENTRY-CLASS-001"]
 
 
 def test_component_entry_class_instance_is_rejected():
-    # ENTRY_CLASS = X() -- the form 19 documented examples used. Fails in the
-    # sandbox, in the local runner, and here.
+    # ENTRY_CLASS = X(), the form 19 documented examples used: fails everywhere.
     report = _dedent_validate(
         """
         import perceivo
@@ -97,11 +91,11 @@ def test_component_entry_class_string_is_accepted():
         import perceivo
         class X(perceivo.primitives.Agent):
             async def run(self, inp):
-                return None
+                return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         ENTRY_CLASS = "X"
         """
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert not report.errors, [c.message for c in report.errors]
 
 
 def test_component_base_via_attribute_matches():
@@ -120,13 +114,19 @@ def test_component_base_via_attribute_matches():
 
 def test_component_manifest_extracts_ports_and_applies_rules():
     # manifest_yaml provided (no explicit ports) -> ports extracted -> rules run.
-    # START with two OUT ports must produce a PORT-RULE violation.
+    # START with two OUT ports must produce a VAL-PORT-RULES violation.
     manifest = textwrap.dedent(
         """
         extension_type: START
-        ports:
-          - direction: OUT
-          - direction: OUT
+        output_ports:
+          - port_name: a
+            port_type: out
+            artifact_type_input: none
+            artifact_type_output: none
+          - port_name: b
+            port_type: out
+            artifact_type_input: none
+            artifact_type_output: none
         """
     )
     report = _dedent_validate(
@@ -139,7 +139,9 @@ def test_component_manifest_extracts_ports_and_applies_rules():
         ctype="START",
         manifest_yaml=manifest,
     )
-    assert any(c.id.startswith("PORT-RULE") for c in report.checks)
+    assert "START requires 1 'out' ports; found 2." in [
+        c.message for c in report.errors if c.id.startswith("VAL-PORT-RULES")
+    ]
 
 
 def test_component_explicit_ports_trigger_rules():
@@ -151,9 +153,11 @@ def test_component_explicit_ports_trigger_rules():
             return None
         """,
         ctype="AGENT",
-        ports=[{"direction": "OUT"}],  # missing IN -> rule violation
+        ports=[{"direction": "OUT", "port_type": "out", "key": "output"}],  # missing IN
     )
-    assert any(c.id.startswith("PORT-RULE") for c in report.checks)
+    messages = [c.message for c in report.errors if c.id.startswith("VAL-PORT-RULES")]
+    assert "AGENT requires 1 'in' ports; found 0." in messages
+    assert any(m.startswith("AGENT requires 0 'out' ports") for m in messages), messages
 
 
 def test_component_manifest_checks_included():
@@ -181,6 +185,7 @@ def test_component_manifest_checks_included():
 def test_component_non_perceivo_decorators_are_skipped():
     # A function with non-perceivo decorators (attribute + plain name forms)
     # is not treated as an entry point; the class ENTRY_CLASS is used instead.
+    # ``foo`` is never imported, which the platform reports as its own finding.
     report = _dedent_validate(
         """
         import perceivo
@@ -190,12 +195,28 @@ def test_component_non_perceivo_decorators_are_skipped():
             return 1
         class X(perceivo.primitives.Agent):
             async def run(self, inp):
-                return None
+                return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         ENTRY_CLASS = "X"
         """,
         ctype="AGENT",
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert [c.id for c in report.errors] == ["VAL-UNDEFINED-MODULE-001"]
+    imported = _dedent_validate(
+        """
+        import perceivo
+        import foo
+        @foo.bar
+        @plaindeco
+        def helper():
+            return 1
+        class X(perceivo.primitives.Agent):
+            async def run(self, inp):
+                return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
+        ENTRY_CLASS = "X"
+        """,
+        ctype="AGENT",
+    )
+    assert not imported.errors, [c.message for c in imported.errors]
 
 
 def test_component_decorator_component_after_other_functions():
@@ -209,16 +230,15 @@ def test_component_decorator_component_after_other_functions():
             return 1
         @perceivo.agent
         async def a(inp):
-            return None
+            return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         """,
         ctype="AGENT",
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert not report.errors, [c.message for c in report.errors]
 
 
 def test_component_entry_class_non_str_non_name_value():
-    # ENTRY_CLASS assigned a value that is neither a string constant nor a Name
-    # is ignored -> no entry point found.
+    # ENTRY_CLASS that is neither a string constant nor a Name: no entry point.
     report = validate_source(script="ENTRY_CLASS = 123\n", component_type="AGENT")
     assert any(c.id.startswith("VAL-ENTRY") for c in report.errors)
 
@@ -255,32 +275,31 @@ def test_component_base_subscript_is_ignored():
 
 
 def test_component_class_based_review_needs_the_review_base():
-    # REVIEW has a base class, so a class-based REVIEW that does not
-    # inherit ``perceivo.primitives.Review`` draws the base-class warning, and
-    # one that does is clean.
+    # The REVIEW contract: the platform never executes a REVIEW script, so it
+    # does not judge one. A class-based REVIEW draws no base-class or method
+    # finding whether or not it inherits ``perceivo.primitives.Review``.
     report = _dedent_validate(
         """
         class R:
             async def run(self, inp):
-                return None
+                return perceivo.primitives.ReviewOutput(artifact=None, response_data={})
         ENTRY_CLASS = "R"
         """,
         ctype="REVIEW",
     )
-    assert any(c.id.startswith("VAL-BASE") for c in report.warnings)
-    assert "perceivo.primitives.Review" in " ".join(c.message for c in report.warnings)
-    assert not any(c.id.startswith("VAL-METHOD") for c in report.errors)
+    assert not any(c.id.startswith(("VAL-BASE", "VAL-METHOD")) for c in report.checks)
+    assert any(c.id.startswith("VAL-REVIEW-SCRIPT") for c in report.checks)
     inherited = _dedent_validate(
         """
         import perceivo
         class R(perceivo.primitives.Review):
             async def run(self, inp):
-                return None
+                return perceivo.primitives.ReviewOutput(artifact=None, response_data={})
         ENTRY_CLASS = "R"
         """,
         ctype="REVIEW",
     )
-    assert not any(c.id.startswith("VAL-BASE") for c in inherited.warnings)
+    assert not any(c.id.startswith("VAL-BASE") for c in inherited.checks)
 
 
 def test_component_manifest_and_explicit_ports_skips_extraction():
@@ -292,6 +311,11 @@ def test_component_manifest_and_explicit_ports_skips_extraction():
         input_ports:
           - port_name: input
             port_type: in
+            artifact_type_input: none
+            artifact_type_output: none
+            response_data:
+              answer:
+                type: string
         """
     )
     report = _dedent_validate(
@@ -299,23 +323,22 @@ def test_component_manifest_and_explicit_ports_skips_extraction():
         import perceivo
         @perceivo.agent
         async def a(inp):
-            return None
+            return perceivo.primitives.AgentOutput(artifact=None, response_data={"answer": ""}, conversation_log=[])
         """,
         ctype="AGENT",
         manifest_yaml=manifest,
-        ports=[{"direction": "IN"}],
+        ports=[{"direction": "IN", "port_type": "in", "key": "input"}],
     )
-    assert report.valid, [c.message for c in report.errors]
+    assert not report.errors, [c.message for c in report.errors]
 
 
 def test_component_manifest_ports_not_a_list_is_judged_not_crashed():
-    """ports: not_a_list yields no ports, and no ports is a real answer.
+    """ports: not_a_list must not crash the reader; it must be *judged*.
 
-    This asserted report.valid while the port rules were skipped whenever
-    the port list came back empty — so a manifest whose ports were unreadable
-    validated clean, which is the failure mode the rules exist to catch. The
-    scalar must still not crash the reader; it must be *judged*, and an AGENT
-    with zero IN ports is a finding.
+    A top-level ``ports:`` key is not a manifest form, so the manifest draws
+    MAN-PORTS; with no readable port rows the platform reports VAL-PORTS-001
+    (no port definitions), and a manifest with no ports is refused by the port count
+    as the platform's create step refuses it.
     """
     manifest = textwrap.dedent(
         """
@@ -328,144 +351,11 @@ def test_component_manifest_ports_not_a_list_is_judged_not_crashed():
         import perceivo
         @perceivo.agent
         async def a(inp):
-            return None
+            return perceivo.primitives.AgentOutput(artifact=None, response_data={}, conversation_log=[])
         """,
         ctype="AGENT",
         manifest_yaml=manifest,
     )
     assert not report.valid
-    messages = [c.message for c in report.errors]
-    assert any("AGENT must have exactly 1 IN port (found 0)" in m for m in messages), messages
-
-
-def test_component_unknown_type_errors():
-    report = _dedent_validate(
-        """
-        import perceivo
-        @perceivo.agent
-        async def a(inp):
-            return None
-        """,
-        ctype="MYSTERY",
-    )
-    assert any(c.id.startswith("VAL-TYPE") for c in report.errors)
-
-
-def test_component_unknown_type_with_ports_is_one_finding():
-    report = _dedent_validate(
-        """
-        import perceivo
-        @perceivo.agent
-        async def a(inp):
-            return None
-        """,
-        ctype="MYSTERY",
-        ports=[{"direction": "IN"}],
-    )
-    assert [c.id for c in report.errors if c.id.startswith(("VAL-TYPE", "PORT-RULE"))] == [
-        "VAL-TYPE-001"
-    ]
-
-
-def test_component_empty_script_non_review_errors():
-    report = validate_source(script="", component_type="AGENT")
-    assert not report.valid
-    assert any(c.id.startswith("VAL-SCRIPT") for c in report.errors)
-
-
-def test_component_empty_script_review_ok():
-    report = validate_source(script="   \n  ", component_type="REVIEW")
-    assert report.valid
-
-
-def test_component_syntax_error_errors():
-    report = validate_source(script="def f(:\n    pass\n", component_type="AGENT")
-    assert not report.valid
-    assert any(c.id.startswith("VAL-SYNTAX") for c in report.errors)
-
-
-def test_component_no_entry_point_errors():
-    report = validate_source(script="x = 1\n", component_type="AGENT")
-    assert any(c.id.startswith("VAL-ENTRY") for c in report.errors)
-
-
-def test_component_entry_class_not_found_errors():
-    report = validate_source(script="ENTRY_CLASS = 'Ghost'\n", component_type="AGENT")
-    assert any(c.id.startswith("VAL-ENTRY") for c in report.errors)
-
-
-def test_component_missing_required_method_errors():
-    report = _dedent_validate(
-        """
-        import perceivo
-        class X(perceivo.primitives.Agent):
-            pass
-        ENTRY_CLASS = "X"
-        """,
-        ctype="AGENT",
-    )
-    assert any(c.id.startswith("VAL-METHOD") for c in report.errors)
-
-
-def test_component_wrong_base_is_warning():
-    report = _dedent_validate(
-        """
-        class X:
-            async def run(self, inp):
-                return None
-        ENTRY_CLASS = "X"
-        """,
-        ctype="AGENT",
-    )
-    assert any(c.id.startswith("VAL-BASE") for c in report.warnings)
-
-
-def test_component_sync_decorator_errors():
-    report = _dedent_validate(
-        """
-        import perceivo
-        @perceivo.agent
-        def a(inp):
-            return None
-        """,
-        ctype="AGENT",
-    )
-    assert any(c.id.startswith("VAL-ASYNC") for c in report.errors)
-
-
-def test_component_layer_is_an_unknown_type():
-    report = _dedent_validate(
-        """
-        import perceivo
-        class MyLayer(perceivo.primitives.FSM):
-            async def run(self, inp):
-                return None
-        ENTRY_CLASS = "MyLayer"
-        """,
-        ctype="LAYER",
-    )
-    assert any(c.id.startswith("VAL-TYPE") for c in report.errors)
-
-
-def test_component_sanitizes_bom_and_crlf():
-    script = (
-        "﻿ENTRY_CLASS = 'X'\r\nimport perceivo\r\n"
-        "class X(perceivo.primitives.Agent):\r\n    async def run(self, i): ...\r\n"
-    )
-    report = validate_source(script=script, component_type="AGENT")
-    assert report.valid, [c.message for c in report.errors]
-
-
-def test_component_decorator_without_function_still_ok():
-    # Decorated function is async -> the VAL-ASYNC branch is not triggered,
-    # execution flows through to the end (valid report).
-    report = _dedent_validate(
-        """
-        import perceivo
-        @perceivo.tool
-        async def t(inp):
-            return None
-        """,
-        ctype="TOOL",
-    )
-    assert report.valid, [c.message for c in report.errors]
+    assert [c.id for c in report.errors] == ["MAN-PORTS-001", "PORT-RULE-001"]
+    assert "VAL-PORTS-001" in [c.id for c in report.warnings]

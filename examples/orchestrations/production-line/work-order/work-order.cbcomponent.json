@@ -18,7 +18,7 @@
     "artifact_type_input": null,
     "artifact_type_output": null,
     "script": "import perceivo\nfrom perceivo.primitives import StartInput, StartOutput\n\n\n@perceivo.start\nasync def work_order(input: StartInput) -> StartOutput:\n    \"\"\"Check the work order and send it to the line supervisor.\"\"\"\n    product = input.request_data.get(\"product\", \"\").strip()\n    seconds = int(input.request_data.get(\"seconds_per_stage\", 5))\n\n    if not product:\n        raise ValueError(\"'product' is required.\")\n    if not 1 <= seconds <= 30:\n        raise ValueError(\"'seconds_per_stage' must be between 1 and 30.\")\n\n    return StartOutput(response_data={\"product\": product, \"seconds_per_stage\": seconds})\n",
-    "manifest_yaml": "extension_type: START\nname: Work Order\ndescription: Takes the product to build and how long each stage should take.\ntags:\n  - beginner\n  - start\nexternal_in_port:\n  port_name: external_in\n  port_type: external_in\n  artifact_type_input: json\n  artifact_type_output: none\n  request_data:\n    product:\n      type: string\n      description: What the line should make, for example \"bicycle frame\".\n    seconds_per_stage:\n      type: integer\n      description: How long each of the four stages works, 1 to 30 seconds.\noutput_ports:\n  - port_name: output\n    port_type: out\n    artifact_type_input: json\n    artifact_type_output: none\n    response_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\ninput_parameters: []\ninput_prompt: Name a product and how many seconds each stage should take.\nrequired_secrets: []\n",
+    "manifest_yaml": "extension_type: START\nname: Work Order\ndescription: Takes the product to build and how long each stage should take.\ntags:\n  - beginner\n  - start\nexternal_in_port:\n  port_name: external_in\n  port_type: external_in\n  artifact_type_input: none\n  artifact_type_output: none\n  request_data:\n    product:\n      type: string\n      description: What the line should make, for example \"bicycle frame\".\n    seconds_per_stage:\n      type: integer\n      description: How long each of the four stages works, 1 to 30 seconds.\noutput_ports:\n  - port_name: output\n    port_type: out\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      product:\n        type: string\n        description: What the line should make.\n      seconds_per_stage:\n        type: integer\n        description: How long each stage works.\ninput_parameters: []\ninput_prompt: Name a product and how many seconds each stage should take.\nrequired_secrets: []\n",
     "ports": [
       {
         "direction": "IN",
@@ -42,7 +42,7 @@
           }
         },
         "response_data_schema": null,
-        "artifact_type_input": "json",
+        "artifact_type_input": "none",
         "artifact_type_output": "none",
         "artifact_input_schema": null,
         "artifact_output_schema": null,
@@ -74,7 +74,7 @@
             "description": "How long each stage works."
           }
         },
-        "artifact_type_input": "json",
+        "artifact_type_input": "none",
         "artifact_type_output": "none",
         "artifact_input_schema": null,
         "artifact_output_schema": null,

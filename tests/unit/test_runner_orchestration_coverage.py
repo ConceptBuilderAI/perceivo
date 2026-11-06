@@ -85,7 +85,7 @@ _AGENT_SEES_NONE = """
 class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=None, response_data={"given_none": inp.artifact is None})
+        return AgentOutput(artifact=None, response_data={"given_none": inp.artifact is None}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -112,7 +112,7 @@ _AGENT_EMPTY_RESPONSE = """
 class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=inp.artifact, response_data={})
+        return AgentOutput(artifact=inp.artifact, response_data={}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -141,7 +141,7 @@ _AGENT_RECORDS_REQUEST = """
 class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=None, response_data={"saw": inp.request_data})
+        return AgentOutput(artifact=None, response_data={"saw": inp.request_data}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 

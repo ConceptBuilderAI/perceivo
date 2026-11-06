@@ -45,7 +45,7 @@ class C:
         from perceivo.primitives import AgentOutput
         await asyncio.sleep(0.2)
         (Path(__file__).parent / "slow.done").write_text("done")
-        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}))
+        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}), conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -62,7 +62,7 @@ class C:
         deadline = time.perf_counter() + 0.2
         while time.perf_counter() < deadline:
             time.sleep(0.005)
-        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}))
+        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}), conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -70,7 +70,7 @@ _QUICK = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}))
+        return AgentOutput(artifact=inp.artifact, response_data=dict(inp.request_data or {}), conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -87,7 +87,7 @@ class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
         await perceivo.flow.invoke("helper", {}, inp.artifact)
-        return AgentOutput(artifact=inp.artifact, response_data={})
+        return AgentOutput(artifact=inp.artifact, response_data={}, conversation_log="")
 ENTRY_CLASS = "C"
 """
 

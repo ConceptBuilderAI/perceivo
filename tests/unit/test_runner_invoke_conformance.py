@@ -89,6 +89,7 @@ async def run(i: perceivo.primitives.AgentInput) -> perceivo.primitives.AgentOut
     return perceivo.primitives.AgentOutput(
         artifact=perceivo.primitives.Artifact(type=perceivo.primitives.ArtifactType.TEXT, data=data),
         response_data=result.get("response_data", {}),
+        conversation_log="",
     )
 """
 
@@ -263,13 +264,15 @@ def test_unconnected_port_raises_the_platform_exception_verbatim():
     from perceivo.runner._ports import NO_CONNECTION_PREFIX, no_connection_error
 
     exc = no_connection_error("state_2", "node_7")
-    # Exact type: a subclass would still miss `except ValueError` on older
-    # Pythons only for non-ValueError bases, but a *wider* type here would let a
-    # future refactor to RuntimeError pass, which is the regression itself.
-    assert type(exc) is ValueError, type(exc)
+    # The typed error components catch; still a ValueError, so handlers written
+    # against the engine's bare ValueError keep working.
+    import perceivo
+
+    assert type(exc) is perceivo.flow.PortNotConnectedError, type(exc)
+    assert isinstance(exc, ValueError)
+    assert isinstance(exc, perceivo.types.ConfigurationError)
+    assert (exc.port_name, exc.node_id) == ("state_2", "node_7")
     assert str(exc) == "No connection found for port state_2 on node node_7", str(exc)
-    # The literal the seeded components substring-match against.
-    assert "No connection found" in str(exc)
     assert NO_CONNECTION_PREFIX == "No connection found for port"
 
 
@@ -322,6 +325,7 @@ async def run(i: perceivo.primitives.AgentInput) -> perceivo.primitives.AgentOut
             type=perceivo.primitives.ArtifactType.TEXT, data=",".join(visited)
         ),
         response_data={"visited": visited},
+        conversation_log="",
     )
 """
 
@@ -334,7 +338,7 @@ import perceivo
 async def run(i: perceivo.primitives.AgentInput) -> perceivo.primitives.AgentOutput:
     await perceivo.flow.invoke("state_1", {}, i.artifact)
     await perceivo.flow.invoke("state_2", {}, i.artifact)
-    return perceivo.primitives.AgentOutput(artifact=i.artifact, response_data={})
+    return perceivo.primitives.AgentOutput(artifact=i.artifact, response_data={}, conversation_log="")
 """
 
 # START -> LAYER -> END. The layer declares state_1 (wired to a tool) and

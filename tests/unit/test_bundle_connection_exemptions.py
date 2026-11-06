@@ -7,10 +7,6 @@ named by any of its three spellings, and any port on a hidden
 (``is_agent_tool_internal``) node, is exempt. Each must-pass case has a control
 that differs only in the property under test and must fail, so a check that
 exempted everything would not pass here.
-
-It also pins the local refusal of a mainflow node whose IN and OUT ports declare
-conflicting response contracts: the platform judges the IN port's, the author
-wired the OUT port's, and the mismatch otherwise surfaces only on upload.
 """
 
 from __future__ import annotations
@@ -22,8 +18,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from perceivo._bundle._mainflow_ports import CONTRACT_CONFLICT
-from perceivo._bundle.component import BundleConfigError
+import perceivo.orchestration as orch_api
 from perceivo._bundle.orchestration import orchestration_to_bundle
 from perceivo._cli import main as perceivo_cli
 from perceivo.validator import validate_orchestration
@@ -57,12 +52,12 @@ def _config_hop(tmp_path: Path, name: str, config: dict[str, Any]) -> Path:
     IN port is unwired and exempt only if the check reads *config*."""
     project = _scaffold(tmp_path, name)
     manifest = _load(project / "agent.yaml")
-    manifest["input_ports"][0]["response_data"] = manifest["output_ports"][0]["response_data"]
-    manifest.pop("output_ports")
-    _save(project / "agent.yaml", manifest)
+    # The scaffold's AGENT manifest is already in that shape; only the graph's
+    # OUT port is removed here.
+    assert "output_ports" not in manifest and manifest["input_ports"][0]["response_data"]
     graph = _load(project / "orchestration.yaml")
-    graph["ports"] = [p for p in graph["ports"] if p["id"] != "port_node_agent_output"]
-    graph["edges"] = [e for e in graph["edges"] if e["source_port_id"] != "port_node_agent_output"]
+    graph["ports"] = [p for p in graph["ports"] if p["id"] != "virtual_node_agent_out"]
+    graph["edges"] = [e for e in graph["edges"] if e["source_port_id"] != "virtual_node_agent_out"]
     agent = next(n for n in graph["nodes"] if n["id"] == "node_agent")
     agent["config"] = config
     _save(project / "orchestration.yaml", graph)
@@ -85,6 +80,50 @@ def test_every_mainflow_target_spelling_exempts_the_target(
     assert _unconnected(project) == []
     report = validate_orchestration(project, validate_scripts=False)
     assert report.valid, [c.message for c in report.errors]
+
+
+def _import_index_hop(tmp_path: Path, value: Any) -> tuple[Path, dict[str, Any]]:
+    """Export the config-hop scaffold, rewrite the AGENT's hop as a node index
+    (the spelling the web builder's create bundle carries), and import it."""
+    exported = orchestration_to_bundle(
+        _config_hop(tmp_path / "src", "hop", {"mainflow_target_node_ref": "node_end"})
+    )
+    assert [n["local_id"] for n in exported["nodes"]] == ["node_start", "node_agent", "node_end"]
+    agent = next(n for n in exported["nodes"] if n["local_id"] == "node_agent")
+    agent["config"] = {"mainflow_target_node_index": value}
+    project = Path(orch_api.load_bundle(exported, str(tmp_path / "imported")))
+    return project, _load(project / "orchestration.yaml")
+
+
+@pytest.mark.parametrize("value", [2, "2"], ids=["index", "index-as-string"])
+def test_an_imported_index_hop_names_the_node_at_that_position(tmp_path: Path, value: Any) -> None:
+    """The node ids are not ``node_N``, so only a positional read reaches END."""
+    project, graph = _import_index_hop(tmp_path, value)
+    owner = {p["id"]: p["node_id"] for p in graph["ports"]}
+    hops = {
+        (owner[e["source_port_id"]], owner[e["target_port_id"]])
+        for e in graph["edges"]
+        if e.get("kind") == "MAINFLOW"
+    }
+    assert ("node_agent", "node_end") in hops
+    report = validate_orchestration(project, validate_scripts=False)
+    assert report.valid, [c.message for c in report.errors]
+
+
+def test_an_imported_index_hop_out_of_range_stays_dangling(tmp_path: Path) -> None:
+    """An index past the node list names no node: nothing is invented for it."""
+    project, graph = _import_index_hop(tmp_path, 9)
+    node_ids = {n["id"] for n in graph["nodes"]}
+    assert {p["node_id"] for p in graph["ports"]} <= node_ids
+    owner = {p["id"]: p["node_id"] for p in graph["ports"]}
+    assert not [
+        e
+        for e in graph["edges"]
+        if e.get("kind") == "MAINFLOW" and owner.get(e["source_port_id"]) == "node_agent"
+    ]
+    report = validate_orchestration(project, validate_scripts=False)
+    assert not report.valid
+    assert "VAL-PORT-MODE-002" in {c.id for c in report.errors}
 
 
 def _chain(tmp_path: Path, name: str, hop: dict[str, Any]) -> Path:
@@ -187,37 +226,45 @@ def test_the_same_node_not_hidden_is_reported(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-def conflicting(tmp_path: Path) -> Path:
-    """IN declares a narrower response contract than the OUT port the author wired."""
-    project = _scaffold(tmp_path, "conflict")
-    manifest = _load(project / "agent.yaml")
-    manifest["input_ports"][0]["response_data"] = {
-        "answer": {"type": "string", "description": "The agent's answer."}
+def _out_port(response_data: dict[str, Any]) -> dict[str, Any]:
+    """The OUT port the scaffold's AGENT declared before its contract moved to IN."""
+    return {
+        "port_name": "output",
+        "port_type": "out",
+        "artifact_type_input": "json",
+        "artifact_type_output": "json",
+        "response_data": response_data,
     }
-    _save(project / "agent.yaml", manifest)
-    return project
 
 
-def test_conflicting_contracts_refuse_the_bundle(conflicting: Path) -> None:
-    with pytest.raises(BundleConfigError, match="different response_data_schema") as caught:
-        orchestration_to_bundle(conflicting)
-    assert CONTRACT_CONFLICT in caught.value.__notes__
+@pytest.mark.parametrize("narrower_in", [False, True], ids=["agreeing", "conflicting"])
+def test_declared_agent_out_port_is_not_folded_into_in(tmp_path: Path, narrower_in: bool) -> None:
+    """Wiring rule: an AGENT has no declared out port.
 
-
-def test_conflicting_contracts_fail_validation(conflicting: Path) -> None:
-    report = validate_orchestration(conflicting, validate_scripts=False)
-    found = [c for c in report.errors if c.id == "ORCH-BUNDLE-CONTRACT-001"]
-    assert not report.valid
-    assert len(found) == 1, [c.message for c in report.errors]
-    assert "Component 'agent'" in found[0].message
-    assert "IN port 'input'" in found[0].message
-
-
-def test_agreeing_contracts_are_not_a_conflict(tmp_path: Path) -> None:
-    project = _scaffold(tmp_path, "agree")
+    The writer used to fold such a port's response contract into the in port and
+    drop the port. That path is gone: the port reaches the bundle as written, and
+    the local check refuses it as an illegal port type for the category.
+    """
+    project = _scaffold(tmp_path, "declared")
     manifest = _load(project / "agent.yaml")
-    manifest["input_ports"][0]["response_data"] = manifest["output_ports"][0]["response_data"]
+    manifest["output_ports"] = [_out_port(manifest["input_ports"][0]["response_data"])]
+    if narrower_in:
+        manifest["input_ports"][0]["response_data"] = {
+            "answer": {"type": "string", "description": "The agent's answer."}
+        }
     _save(project / "agent.yaml", manifest)
+
     report = validate_orchestration(project, validate_scripts=False)
-    assert report.valid, [c.message for c in report.errors]
+    messages = [c.message for c in report.errors]
+    assert not report.valid
+    assert any("AGENT allows" in m or "AGENT requires 0 'out' ports" in m for m in messages), (
+        messages
+    )
+    bundle = orchestration_to_bundle(project)
+    agent_ports = [
+        port
+        for component in bundle["components"].values()
+        if component.get("category") == "AGENT"
+        for port in component["ports"]
+    ]
+    assert "out" in {str(p.get("port_type") or "").lower() for p in agent_ports}, agent_ports

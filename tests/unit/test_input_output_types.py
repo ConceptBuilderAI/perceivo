@@ -27,7 +27,7 @@ from perceivo.types.outputs import (
 
 
 def test_artifact_type_enum_values():
-    assert {t.value for t in ArtifactType} == {"none", "text", "json", "file"}
+    assert {t.value for t in ArtifactType} == {"none", "text", "json", "file", "array"}
 
 
 def test_artifact_coerces_string_type_to_enum():
@@ -122,8 +122,16 @@ def test_agent_output_requires_artifact():
     with pytest.raises(TypeError):
         AgentOutput()
     art = Artifact(type="text", data="hi")
-    out = AgentOutput(artifact=art)
+    out = AgentOutput(artifact=art, conversation_log="")
     assert out.artifact is art
+
+
+def test_agent_output_requires_conversation_log_empty_string_valid():
+    """Rule 9: conversation_log has no default; "" is valid."""
+    art = Artifact(type="text", data="hi")
+    with pytest.raises(TypeError):
+        AgentOutput(artifact=art)
+    assert AgentOutput(artifact=art, conversation_log="").conversation_log == ""
 
 
 def test_end_output_defaults_to_success():

@@ -36,6 +36,8 @@ def test_loader_empty_yaml_yields_empty_collections(tmp_path):
         "ports": [],
         "component_types": {},
         "components": [],
+        "component_by_node": {},
+        "is_template": False,
         "bundled_ports": {},
     }
 

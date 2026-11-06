@@ -276,7 +276,7 @@ def _artifact_comparative(question, value, names):  # type: ignore[no-untyped-de
     return None
 
 
-def _matrix_axes(question) -> tuple[set[Any], list[Any]]:  # type: ignore[no-untyped-def]
+def matrix_axes(question) -> tuple[set[Any], list[Any]]:  # type: ignore[no-untyped-def]
     matrix = _config(question).get("matrix")
     matrix = matrix if isinstance(matrix, Mapping) else {}
     rows = matrix.get("rows") or [{"id": row} for row in _DEFAULT_MATRIX_ROWS]
@@ -290,7 +290,7 @@ def _matrix_likert(question, value, _names):  # type: ignore[no-untyped-def]
     # Partial answers are allowed: the UI does not require every row.
     if not isinstance(value, Mapping):
         return _WRONG_TYPE
-    row_ids, column_values = _matrix_axes(question)
+    row_ids, column_values = matrix_axes(question)
     for row_id, cell in value.items():
         if row_id not in row_ids:
             return "unknown_row"

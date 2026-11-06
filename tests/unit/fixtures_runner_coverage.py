@@ -28,7 +28,7 @@ class AgentC:
         # A run gives the agent None when no node upstream produced an artifact.
         data = ((inp.artifact.data if inp.artifact is not None else None) or "") + "+agent"
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data=data),
-                           response_data={"agent": True})
+                           response_data={"agent": True}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -38,7 +38,7 @@ class AgentC:
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         art = Artifact(type=ArtifactType.TEXT, data="main")
         return AgentOutput(artifact=art, response_data={"agent": True},
-                           artifacts={"extra": Artifact(type=ArtifactType.TEXT, data="x")})
+                           artifacts={"extra": Artifact(type=ArtifactType.TEXT, data="x")}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -50,7 +50,7 @@ class AgentC:
         self.ready = True
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
-        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="ok"))
+        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="ok"), conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -60,7 +60,7 @@ class AgentC:
         raise RuntimeError("setup-boom")
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
-        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="ok"))
+        return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data="ok"), conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -69,7 +69,7 @@ class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         return AgentOutput(artifact=Artifact(type=ArtifactType.JSON, data={"k": 1}),
-                           response_data={"rd": 2})
+                           response_data={"rd": 2}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 
@@ -111,7 +111,7 @@ class AgentC:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact, ArtifactType
         return AgentOutput(artifact=Artifact(type=ArtifactType.TEXT, data=None),
-                           response_data={})
+                           response_data={}, conversation_log="")
 ENTRY_CLASS = "AgentC"
 """
 

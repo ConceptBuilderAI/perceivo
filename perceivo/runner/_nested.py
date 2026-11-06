@@ -29,8 +29,13 @@ from ..validator._orchestration._loader import orchestration_unreadable
 from ..validator._orchestration._nested import nested_prefix
 from ..validator._orchestration._unreadable import load_failure_check
 from ._component_execution import apply_result_artifacts
-from .compiler import _CONFIG_TARGET_KEYS, _load_orchestration_file, compile_orchestration
-from .types import NodeShell, NodeTrace
+from .compiler import (
+    _CONFIG_TARGET_KEYS,
+    _load_orchestration_file,
+    compile_orchestration,
+    edge_kind_of,
+)
+from .types import NodeShell, NodeTrace, has_response_error
 
 if TYPE_CHECKING:
     from .executor import _OrchestrationExecutor
@@ -131,7 +136,7 @@ def inline_endpoints(graph: Mapping[str, Any], orch_node_id: str) -> tuple[str, 
     hops = [
         (port_node.get(str(e.get("source_port_id"))), port_node.get(str(e.get("target_port_id"))))
         for e in graph.get("edges") or []
-        if str(e.get("kind", e.get("edge_kind", "MAINFLOW"))).upper() == "MAINFLOW"
+        if edge_kind_of(e) == "MAINFLOW"
     ]
     for node in nodes:
         target = _config_target(node, node_ids)
@@ -287,6 +292,7 @@ def _record_trace(
             status="failed" if error is not None else "ok",
             input_keys=sorted(request_data.keys()),
             output_keys=sorted((output.get("response_data") or {}).keys()),
+            response_error=has_response_error(output.get("response_data")),
             error=error,
         )
     )

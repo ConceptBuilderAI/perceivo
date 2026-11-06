@@ -84,3 +84,32 @@ def test_artifact_mismatch_across_a_config_hop_fails():
 
 def test_matching_artifact_across_a_config_hop_passes():
     assert _artifact_mismatches("text") == []
+
+
+# --------------------------------------------------------------------------- #
+# payload schemas across a config hop                                          #
+# --------------------------------------------------------------------------- #
+
+import pytest
+
+
+def _payload_mismatches(produces: dict | None, expects: dict) -> list[str]:
+    graph = _config_hop_graph("text")
+    graph["ports"][0]["response_data_schema"] = produces
+    graph["ports"][2]["request_data_schema"] = expects
+    report = validate_graph(**graph)
+    return [c.message for c in report.checks if c.title == "Port contract mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("produces", "expects", "mismatch"),
+    [
+        (None, {}, False),
+        (None, {"q": {"type": "string", "required": False}}, False),
+        (None, {"q": "string"}, True),
+        ({"q": "string"}, {"q": "string"}, False),
+        ({"q": "integer"}, {"q": "string"}, True),
+    ],
+)
+def test_a_config_hop_checks_the_payload_it_carries(produces, expects, mismatch) -> None:
+    assert bool(_payload_mismatches(produces, expects)) is mismatch

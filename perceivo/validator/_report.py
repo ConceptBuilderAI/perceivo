@@ -18,6 +18,21 @@ class ValidationCheck:
     line: Optional[int] = None
     column: Optional[int] = None
     suggestion: Optional[str] = None
+    #: Whether this finding fails the verdict. ``None`` means "if it is an error".
+    #: A declaration-truth platform warning under the ``full`` profile is ``True``:
+    #: the platform applies ``warning_as_error`` to it there, so it refuses on it (parity:
+    #: the SDK verdict must equal ``validate_component(full)``).
+    blocking: Optional[bool] = None
+
+    @property
+    def blocks(self) -> bool:
+        """Whether this finding makes its report invalid."""
+        return self.severity == "error" if self.blocking is None else self.blocking
+
+
+def verdict(checks: list[ValidationCheck]) -> bool:
+    """A report's verdict: valid when no finding blocks."""
+    return not any(check.blocks for check in checks)
 
 
 @dataclass

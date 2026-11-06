@@ -44,8 +44,10 @@ class AgentOutput:
     Attributes:
         artifact: The processed artifact to pass to the next component.
         response_data: Optional response data.
-        conversation_log: Structured conversation entry. SHOULD be provided
-            by all agents. Contains typed ContentParts with:
+        conversation_log: The agent's conversation log entry. REQUIRED on
+            every return, keyword-only, with no default; an empty string
+            ``""`` is a valid log. Either a plain string or a structured
+            ``ConversationMessage`` with typed ContentParts:
             - A "summary" part describing what the agent did
             - Optional "analysis"/"metrics"/"response" parts with structured data
             - Optional "metadata" for token counts, model info, etc.
@@ -70,7 +72,9 @@ class AgentOutput:
 
     artifact: Artifact
     response_data: dict[str, Any] = field(default_factory=dict)
-    conversation_log: Optional[ConversationMessage] = None
+    # Required: every AGENT return carries a conversation log; "" is allowed.
+    # Keyword-only so the positional order of the other fields is unchanged.
+    conversation_log: ConversationMessage | str = field(kw_only=True)
     artifacts: dict[str, Artifact] = field(default_factory=dict)
 
 

@@ -79,6 +79,9 @@ def load(project_dir: str) -> Orchestration:
         edge = Edge(
             source_port_id=edge_data["source_port_id"],
             target_port_id=edge_data["target_port_id"],
+            # A file written before kinds were stated has no kind key: that edge was
+            # MAINFLOW then and stays MAINFLOW. A key present as null stays None, and
+            # the validator, bundle writer and runner refuse it (ORCH-EDGE-KIND).
             kind=edge_data.get("kind", "MAINFLOW"),
             extra={k: v for k, v in edge_data.items() if k not in _EDGE_KEYS},
         )

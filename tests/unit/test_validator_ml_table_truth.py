@@ -1,7 +1,7 @@
-"""The validator's ML table describes the base classes this SDK really ships.
+"""The platform's ML tables describe the base classes this SDK really ships.
 
-``COMPONENT_REQUIRED_METHODS`` and ``COMPONENT_BASES`` decide whether a
-customer's component is judged valid. ``perceivo.intelligence`` carries
+``COMPONENT_REQUIRED_METHODS`` and ``COMPONENT_BASES`` (the platform's, vendored)
+decide whether a customer's component is judged valid, locally and on upload. ``perceivo.intelligence`` carries
 all four ML base classes, an extension's ``import perceivo`` binds this wheel,
 and the measurement is an attribute read on a package the test already
 imports.
@@ -32,6 +32,8 @@ from perceivo.validator._component_tables import (
     ALL_COMPONENT_TYPES,
     COMPONENT_BASES,
     COMPONENT_REQUIRED_METHODS,
+    FEATURE_CORE_METHODS,
+    FEATURE_ITERATIVE_METHODS,
 )
 
 #: The four component types whose base class is an ML extension. Each is the
@@ -44,10 +46,25 @@ ML_COMPONENT_TYPES: tuple[str, ...] = ("FEATURE", "TRAINING", "INFERENCE", "EVAL
 COMPONENTS_MODULE = "perceivo.intelligence"
 
 
+def _base_name(ctype: str) -> str:
+    """The one name in ``COMPONENT_BASES[ctype]`` that the SDK exports."""
+    module = importlib.import_module(COMPONENTS_MODULE)
+    exported = [n for n in COMPONENT_BASES[ctype] if hasattr(module, n)]
+    assert len(exported) == 1, (ctype, COMPONENT_BASES[ctype], exported)
+    return exported[0]
+
+
+def _required(ctype: str) -> set[str]:
+    """The methods the platform requires; a FEATURE needs its core and iterative sets."""
+    if ctype == "FEATURE":
+        return set(FEATURE_CORE_METHODS) | set(FEATURE_ITERATIVE_METHODS)
+    return set(COMPONENT_REQUIRED_METHODS.get(ctype, []))
+
+
 def _base_class(ctype: str) -> type:
     """The class ``COMPONENT_BASES[ctype]`` names, resolved through the package."""
     module = importlib.import_module(COMPONENTS_MODULE)
-    name = COMPONENT_BASES[ctype]
+    name = _base_name(ctype)
     cls: object = getattr(module, name, None)
     assert cls is not None, (
         f"COMPONENT_BASES[{ctype!r}] names {name!r}, which {COMPONENTS_MODULE} does "
@@ -95,7 +112,7 @@ def test_ml_base_class_is_exported_by_the_sdk(ctype: str) -> None:
         f"base class for it. The validator cannot check what it does not name."
     )
     cls = _base_class(ctype)
-    assert isinstance(cls, type), f"{COMPONENT_BASES[ctype]} is not a class: {cls!r}"
+    assert isinstance(cls, type), f"{_base_name(ctype)} is not a class: {cls!r}"
 
 
 @pytest.mark.parametrize("ctype", ML_COMPONENT_TYPES)
@@ -108,10 +125,10 @@ def test_ml_required_methods_are_the_sdk_abstract_methods(ctype: str) -> None:
     the runner at ``TypeError: Can't instantiate abstract class``.
     """
     cls = _base_class(ctype)
-    required = set(COMPONENT_REQUIRED_METHODS.get(ctype, []))
+    required = _required(ctype)
     abstract = set(getattr(cls, "__abstractmethods__", ()))
     assert required == abstract, (
-        f"{ctype} ({COMPONENT_BASES[ctype]}): table requires {sorted(required)}, "
+        f"{ctype} ({_base_name(ctype)}): table requires {sorted(required)}, "
         f"class declares abstract {sorted(abstract)} "
         f"[table-only: {sorted(required - abstract)}, "
         f"unrequired-abstract: {sorted(abstract - required)}]"
@@ -132,7 +149,7 @@ def test_every_ml_type_is_covered() -> None:
         for name in dir(module)
         if name.endswith("Component") and isinstance(getattr(module, name), type)
     }
-    covered = {COMPONENT_BASES[c] for c in ML_COMPONENT_TYPES}
+    covered = {_base_name(c) for c in ML_COMPONENT_TYPES}
     assert shipped == covered, (
         f"{COMPONENTS_MODULE} exports extension base classes this file does not "
         f"measure: {sorted(shipped - covered)}. Add the component type to "

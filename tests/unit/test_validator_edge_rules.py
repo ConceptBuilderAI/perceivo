@@ -29,7 +29,7 @@ def _ids(errors: list[str], stem: str) -> list[str]:
 
 
 def _agent_chain() -> tuple[GraphRows, GraphRows, GraphRows]:
-    """START -> AGENT -(phantom mainflow)-> END. Valid on both validators."""
+    """START -> AGENT -(Pass-through hop)-> END. Valid on both validators."""
     nodes: GraphRows = [
         {"id": "n0", "component_type": "START"},
         {"id": "n1", "component_type": "AGENT", "config": {"mainflow_target_node_ref": "n2"}},
@@ -57,7 +57,7 @@ def _agent_with_tool() -> tuple[GraphRows, GraphRows, GraphRows]:
 
 
 def _fsm_graph() -> tuple[GraphRows, GraphRows, GraphRows]:
-    """START -> FSM -(phantom mainflow)-> END, with a policy and a state handler."""
+    """START -> FSM -(Pass-through hop)-> END, with a policy and a state handler."""
     nodes: GraphRows = [
         {"id": "n0", "component_type": "START"},
         {"id": "n1", "component_type": "FSM", "config": {"mainflow_target_node_ref": "n2"}},
@@ -97,16 +97,12 @@ def test_baselines_are_valid() -> None:
 
 
 # --------------------------------------------------------------------------
-# ORCH-MFCONT -- only a mainflow-capable component may continue the mainflow
+# Who may sit on the chain: the port modes, not a type list
 # --------------------------------------------------------------------------
 
 
-def test_tool_cannot_continue_the_mainflow_via_config() -> None:
-    """A TOOL has no phantom out-port, so it cannot be chained.
-
-    The server rejects this on import: "Node 'n1' declares a mainflow
-    continuation but its type 'TOOL' has no phantom out-port."
-    """
+def test_tool_may_sit_on_the_chain_via_config() -> None:
+    """A TOOL may run in Pass-through mode, so a config hop from it is legal."""
     nodes, ports, edges = _agent_chain()
     nodes[1] = {
         "id": "n1",
@@ -114,50 +110,22 @@ def test_tool_cannot_continue_the_mainflow_via_config() -> None:
         "config": {"mainflow_target_node_ref": "n2"},
     }
 
-    errors = _errors(nodes, ports, edges)
-    # Assert the message on the rule's own finding, not on ``errors[0]``.
-    # The merge that folded the parity rules into ``_edges.py`` also brought
-    # ``_structure.py``'s ORCH-FLOW-003, which judges the same graph and
-    # sorts ahead of this one -- so ``errors[0]`` began reading a message
-    # from a different rule while both assertions still passed.
-    mfcont = _ids(errors, "ORCH-MFCONT")
-    assert mfcont, errors
-    assert any("has no phantom out-port" in e for e in mfcont), mfcont
+    assert _errors(nodes, ports, edges) == []
 
 
-def test_tool_cannot_continue_the_mainflow_via_a_declared_out_port() -> None:
-    """The other spelling: the bundle writer converts it to the same defect.
-
-    ``perceivo/_bundle/orchestration.py`` line 228 rewrites an AGENT/TOOL out-port
-    MAINFLOW edge into ``config.mainflow_target_node_ref``, so this exports as a
-    TOOL continuation and the server rejects it there. The SDK must catch it here.
-    """
-    nodes, ports, edges = _agent_chain()
-    nodes[1] = {"id": "n1", "component_type": "TOOL", "config": {}}
-    ports.append({"id": "t_out", "node_id": "n1", "key": "output", "port_type": "out"})
-    edges.append({"source_port_id": "t_out", "target_port_id": "e_in", "kind": "MAINFLOW"})
-
-    assert _ids(_errors(nodes, ports, edges), "ORCH-MFCONT")
-
-
-def test_agent_may_continue_the_mainflow_from_a_declared_out_port() -> None:
-    """Guard: this is the SDK project format's normal authoring spelling.
-
-    The bundle writer rewrites it into ``config.mainflow_target_node_ref`` before
-    the server ever sees it (``_bundle/orchestration.py`` line 228), so enforcing
-    the server's VAL-MAINFLOW-OUT-001 against it would reject all six shipped
-    templates while changing nothing about what the platform receives.
-    """
+def test_agent_declared_out_port_is_rejected() -> None:
+    """An AGENT has no ``out`` port: it chains through its Pass-through out."""
     nodes, ports, edges = _agent_chain()
     nodes[1]["config"] = {}
     ports.append({"id": "a_out", "node_id": "n1", "key": "output", "port_type": "out"})
     edges.append({"source_port_id": "a_out", "target_port_id": "e_in", "kind": "MAINFLOW"})
 
-    assert _errors(nodes, ports, edges) == []
+    errors = _errors(nodes, ports, edges)
+    assert any("AGENT allows" in e for e in _ids(errors, "ORCH-PORTTYPE")), errors
 
 
 def test_virtual_mainflow_out_port_is_accepted() -> None:
-    """The reader's synthesized phantom port must not be double-reported.
+    """The placement-only Pass-through out port must not be reported.
 
     ``bundle_to_orchestration`` renders ``config.mainflow_target_node_ref`` as a
     ``virtual`` out port carrying a MAINFLOW edge. Flagging that shape would make
@@ -181,7 +149,7 @@ def test_virtual_mainflow_out_port_is_accepted() -> None:
 
 
 # --------------------------------------------------------------------------
-# Layered source -- server _layered_source_error (helpers lines 162-175)
+# An AGENT calls through its ``tool`` port; it has no ``out`` port to call with
 # --------------------------------------------------------------------------
 
 
@@ -192,7 +160,7 @@ def test_agent_out_port_cannot_invoke_a_tool() -> None:
             port["port_type"] = "out"
 
     errors = _errors(nodes, ports, edges)
-    assert _ids(errors, "ORCH-FSM"), errors
+    assert _ids(errors, "ORCH-PORTTYPE"), errors
 
 
 def test_agent_tool_port_may_invoke_a_tool() -> None:
@@ -227,17 +195,13 @@ def test_out_port_cannot_be_an_edge_target() -> None:
     assert any("must be IN or bidirectional" in e for e in _ids(errors, "ORCH-DIR")), errors
 
 
-def test_agent_in_port_may_source_the_mainflow() -> None:
-    """Guard: the SDK's mainflow pass-through spelling stays legal on an AGENT.
-
-    The server allows an IN-direction MAINFLOW source for AGENT/FSM/ADAPTER/
-    ORCHESTRATION (helpers lines 136-142); the SDK must allow exactly the same.
-    """
+def test_agent_in_port_cannot_source_the_mainflow() -> None:
+    """A chain hop leaves a Pass-through node's ``virtual`` out, never its IN port."""
     nodes, ports, edges = _agent_chain()
     nodes[1]["config"] = {}
     edges.append({"source_port_id": "a_in", "target_port_id": "e_in", "kind": "MAINFLOW"})
 
-    assert _errors(nodes, ports, edges) == []
+    assert _ids(_errors(nodes, ports, edges), "ORCH-DIR"), _errors(nodes, ports, edges)
 
 
 # --------------------------------------------------------------------------
@@ -251,7 +215,7 @@ def test_state_port_cannot_mainflow_to_a_unidirectional_port() -> None:
     edges.append({"source_port_id": "f_state", "target_port_id": "e_in", "kind": "MAINFLOW"})
 
     errors = _errors(nodes, ports, edges)
-    # Same reason as ORCH-MFCONT above: ``_ports.py``'s ORCH-END-001 also
+    # Assert on the rule's own finding: ``_structure.py``'s ORCH-END-001 also
     # rejects this graph and takes position 0.
     bidir = _ids(errors, "ORCH-BIDIR")
     assert bidir, errors

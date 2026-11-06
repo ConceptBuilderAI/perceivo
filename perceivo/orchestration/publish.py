@@ -23,8 +23,10 @@ from typing import Any, Optional
 from .._bundle.orchestration import orchestration_to_bundle
 from .._internal import transport
 from .._internal.auth import resolve
+from .._internal.config_discovery import discover_config, read_api_config
 from ..types._credentials import Credentials
 from ..types.errors import PerceivoError
+from ..validator._bundle_components import validate_bundle_components
 
 logger = logging.getLogger("perceivo.orchestration.publish")
 
@@ -40,7 +42,7 @@ _UNSAFE_REMEDY = (
 )
 _TOO_LARGE_REMEDY = (
     "A signed (HMAC) request may carry at most 1 MiB (1,048,576 bytes); API-key and "
-    "Entra ID requests carry no such limit. Reduce the bundle or publish with another mode."
+    "Entra ID requests may carry at most 16 MiB. Reduce the bundle or publish with another mode."
 )
 
 
@@ -175,6 +177,70 @@ def _format_check(check: dict[str, Any]) -> str:
     return " ".join(parts)
 
 
+_INVALID_REMEDY = (
+    "Fix the findings above; `perceivo validate <project>` reports the same checks "
+    "the platform runs on import."
+)
+
+
+def _refuse_invalid_components(bundle: dict[str, Any]) -> None:
+    """Raise :class:`PublishError` when a bundle component fails validation.
+
+    The checks are the platform's own (see :mod:`perceivo.validator._component`),
+    so a component refused here is one the import endpoint would refuse.
+    """
+    failing = [r for r in validate_bundle_components(bundle) if not r.report.valid]
+    if not failing:
+        return
+    checks = [
+        {
+            "id": check.id,
+            "severity": check.severity,
+            "title": None,
+            "message": f"{result.name} ({result.component_type}): {check.message}",
+        }
+        for result in failing
+        for check in result.report.errors
+    ]
+    names = ", ".join(result.name for result in failing)
+    raise PublishError(
+        None,
+        {"detail": {"validation_report": {"checks": checks}}},
+        "",
+        summary=f"refused before sending: {len(failing)} component(s) fail validation: {names}",
+        remedy=_INVALID_REMEDY,
+    )
+
+
+def _refuse_review_errors(path: Path) -> None:
+    """Refuse a project whose REVIEW declaration has an error.
+
+    The platform refuses the same declaration on import; refusing here names
+    every failing check before anything is built or sent.
+    """
+    if not (path / "orchestration.yaml").exists():
+        return  # orchestration_to_bundle raises the missing-file error itself
+    from ..validator import validate_orchestration
+    from ..validator._review import is_review_refusal
+
+    report = validate_orchestration(str(path), validate_scripts=False)
+    failing = [c for c in report.checks if is_review_refusal(c.id, c.severity)]
+    if failing:
+        lines = "\n".join(f"  [{c.id}] {c.message}" for c in failing)
+        error = PublishError(
+            None,
+            None,
+            "",
+            summary=f"refused before sending: {len(failing)} REVIEW check(s) failed\n{lines}",
+            remedy="Fix the REVIEW declaration; `perceivo validate orchestration` lists it.",
+        )
+        error.checks = [
+            {"id": c.id, "severity": c.severity, "title": c.title, "message": c.message}
+            for c in failing
+        ]
+        raise error
+
+
 async def publish(
     project_dir: str,
     *,
@@ -201,7 +267,7 @@ async def publish(
         base_url: API base URL. Falls back to ``PERCEIVO_API_URL``, then
             ``https://api.perceivo.ai``. It is never read from ``perceivo.yaml``,
             and a file that names it is refused.
-        dry_run: When ``True``, build the bundle but do not POST.
+        dry_run: When ``True``, build and validate the bundle but do not POST.
 
     Returns:
         A :class:`PublishResult` describing the outcome.
@@ -213,21 +279,34 @@ async def publish(
             ``http://`` URL.
         perceivo.types.AuthenticationError: The API answered 401, or Entra ID
             refused the token request.
-        perceivo.types.AccessDeniedError: The API answered 403.
+        perceivo.types.AccessDeniedError: The API answered 403; the key needs
+            ORCHESTRATION_CREATE and COMPONENT_CREATE.
         perceivo.types.ServiceError: The API answered 5xx or did not answer.
             ``retryable`` is ``True`` only when nothing was done.
-        PublishError: Any other refusal, including a 2xx without ``asset_id``.
+        PublishError: A bundle component fails validation (raised before
+            anything is sent, dry run included, with ``status_code`` ``None``),
+            or any other refusal, including a 2xx without ``asset_id``.
             It subclasses ``RuntimeError`` and its message lists every failing
             check.
     """
     path = Path(project_dir).resolve()
+    _refuse_review_errors(path)
     # The platform OrchestrationExport bundle, the shape /orchestrations/import accepts.
     bundle = orchestration_to_bundle(path)
     if name:
         bundle.setdefault("orchestration", {})["name"] = name
         bundle["new_name"] = name
 
+    # The platform validates every component on import; refuse here, before
+    # anything is sent, what it would refuse there. A dry run answers "would
+    # this publish?", so it is gated too.
+    _refuse_invalid_components(bundle)
+
     if dry_run:
+        # No credential is resolved here, so read the file a real publish would refuse.
+        config_path = discover_config(path)
+        if config_path is not None:
+            read_api_config(config_path)
         logger.info("publish(dry_run=True): bundle ready for %s", path)
         return PublishResult(
             orchestration_id=None,

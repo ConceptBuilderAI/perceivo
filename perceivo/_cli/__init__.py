@@ -3,6 +3,7 @@ perceivo CLI: command-line interface for local development.
 
     perceivo init                         # Initialize project
     perceivo new agent my_agent           # Scaffold a component
+    perceivo create review my_review      # Scaffold a REVIEW (manifest only; `create` == `new`)
     perceivo validate component a.py a.yaml  # Validate a component
     perceivo validate orchestration .     # Validate an orchestration
     perceivo run component a.py           # Run a component
@@ -53,6 +54,7 @@ main.add_command(import_cmd.import_bundle)
 main.add_command(init_cmd.init)
 main.add_command(mock_cmd.mock)
 main.add_command(new_cmd.new)
+main.add_command(new_cmd.new, name="create")  # `perceivo create review` == `perceivo new review`
 main.add_command(validate_cmd.validate)
 main.add_command(run_cmd.run)
 main.add_command(publish_cmd.publish)

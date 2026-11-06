@@ -39,34 +39,28 @@ DENIED_PARTS: Final = {
     "perceivo-platform",
     "perceivo_platform",
 }
-# Validator rule codes the shipped SDK emits: the ``add(...)`` prefixes in
-# perceivo/validator/_component.py, _declaration_truth.py,
-# _response_contract.py, _invoke_reads.py and _absent_manifest.py, and the
-# bracketed codes in perceivo/validator/_orchestration/_node_rules.py. A
-# ``VAL-...`` token outside these and ``PLATFORM_DOCUMENTED_VAL_CODES`` is an
-# internal rule id leaking into public text.
+# Validator rule codes the shipped SDK emits, read from perceivo/validator: a
+# ``VAL-`` code as a first argument, or a bracketed ``[VAL-...]`` token. A
+# ``VAL-...`` token outside these is an internal rule id leaking into public text.
+# fmt: off
 SDK_EMITTED_VAL_CODES: Final = (
-    "ASYNC",
-    "BASE",
-    "ENTRY",
-    "IMPORT",
-    "METHOD",
-    "RECORD",
-    "SCRIPT",
-    "SYNTAX",
-    "TYPE",
-    "CONTRACT-DYNAMIC",
-    "CONTRACT-OPTIONAL",
-    "CONTRACT-PASSTHROUGH",
-    "CONTRACT-RESP",
-    "UNVERIFIABLE-MANIFEST",
-    "UNVERIFIABLE-RESP",
-    "PARAM-001",
-    "SECRET-001",
+    "AGENT-LOG", "ARTIFACTS", "BASE", "COHERENCE", "COMPONENT-TYPE", "CONTRACT",
+    "CONTRACT-ARTIFACT", "CONTRACT-DATA", "CONTRACT-DYNAMIC", "CONTRACT-EMPTY", "CONTRACT-OPTIONAL",
+    "CONTRACT-PARAM", "CONTRACT-PASSTHROUGH", "CONTRACT-RESP", "CONTRACT-SECRET",
+    "CONTRACT-UNDECLARED", "DECORATOR", "EDGE-KIND-001", "ENTRY-CLASS", "EVALUATION-CONFIG",
+    "EVALUATION-EVAL", "EVALUATION-PROMOTE", "EVALUATION-TRAFFIC", "FEATURE-BATCH", "FEATURE-MODE",
+    "FEATURE-PLAN", "FEATURE-SAMPLES", "FEATURE-SCHEMA", "FLOW", "INF-ASYNC", "INF-CONTRACT",
+    "INF-PRED", "INFERENCE", "INPUT-ATTR", "MAINFLOW-OUT-001", "MAINFLOW-SEQ-001", "MANIFEST-PARSE",
+    "MANIFEST-PORTS", "MANIFEST-TYPE", "PARAM-001", "PORT-DISPATCH", "PORT-MODE-001",
+    "PORT-MODE-002", "PORT-MODE-003", "PORT-MODE-004", "PORT-RULES", "PORT-UNUSED", "PORTS",
+    "PROFILE", "RETIRED-NAME", "RETURN", "REVIEW-ASSIGNMENT", "REVIEW-DYNAMIC", "REVIEW-INPUT",
+    "REVIEW-MODE", "REVIEW-MODE-MISSING", "REVIEW-QUESTION", "REVIEW-RESPONSE", "REVIEW-SCRIPT",
+    "REVIEW-SURVEY-EMPTY", "REVIEW-SURVEY-LEGACY", "SCRIPT-EMPTY", "SDK-UNRESOLVED", "SECRET-001",
+    "SYNTAX", "TRAINING-EVAL", "TRAINING-ITER", "TRAINING-PLAN", "TRAINING-SIG", "UNDEFINED-MODULE",
+    "UNREACHABLE", "UNVERIFIABLE-AGENT-LOG", "UNVERIFIABLE-MANIFEST", "UNVERIFIABLE-PARAM",
+    "UNVERIFIABLE-REQUEST", "UNVERIFIABLE-RESP", "UNVERIFIABLE-SECRET",
 )
-# A platform rule code the SDK documents in perceivo/_bundle (the edge the
-# bundle writer translates) and does not emit itself.
-PLATFORM_DOCUMENTED_VAL_CODES: Final = ("MAINFLOW-OUT-001",)
+# fmt: on
 
 
 @dataclass(frozen=True)
@@ -196,7 +190,7 @@ def _package_patterns() -> tuple[tuple[str, re.Pattern[str]], ...]:
     # A family is emitted as ``<family>-NNN`` and may be named bare; a code
     # that already ends in ``-NNN`` is allowed only as itself. Nothing may
     # follow either, so a longer token in an allowed family is still refused.
-    val_allowed = SDK_EMITTED_VAL_CODES + PLATFORM_DOCUMENTED_VAL_CODES
+    val_allowed = SDK_EMITTED_VAL_CODES
     numbered = re.compile(r"-\d{3}$")
     val_families = "|".join(re.escape(code) for code in val_allowed if not numbered.search(code))
     val_codes = "|".join(re.escape(code) for code in val_allowed if numbered.search(code))

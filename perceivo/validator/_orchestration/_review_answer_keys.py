@@ -12,7 +12,7 @@ ORCH-REVIEW-002's.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from ...reviews._answers import duplicate_answer_keys
 from .._report import ValidationCheck
@@ -22,14 +22,19 @@ _TITLE = "REVIEW survey spec"
 
 
 def validate_review_answer_keys(
-    nodes: list[dict[str, Any]], node_type: Callable[[str], str]
+    nodes: list[dict[str, Any]],
+    node_type: Callable[[str], str],
+    manifest_of: Optional[Callable[[Any], Any]] = None,
 ) -> list[ValidationCheck]:
     """One ORCH-REVIEW-004 error per answer key shared within one REVIEW node."""
+    from ._review_nodes import effective_survey
+
     checks: list[ValidationCheck] = []
     for index, node in enumerate(nodes):
         if _node_type_of(node, _node_key(node, index), node_type) != "REVIEW":
             continue
-        survey_spec = (node.get("config") or {}).get("survey_spec")
+        manifest = manifest_of(node.get("id")) if manifest_of else None
+        survey_spec, _ = effective_survey(node, manifest)
         if not survey_spec or not isinstance(survey_spec, list):
             continue
         checks.extend(

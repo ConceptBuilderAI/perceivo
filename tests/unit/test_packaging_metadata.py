@@ -11,3 +11,4 @@ def test_dev_extra_installs_full_test_suite_dependencies():
     dev_dependencies = metadata["project"]["optional-dependencies"]["dev"]
 
     assert any(dependency.startswith("fastapi") for dependency in dev_dependencies)
+    assert any(dependency.startswith("redis") for dependency in dev_dependencies)

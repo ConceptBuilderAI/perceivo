@@ -4,37 +4,39 @@ from __future__ import annotations
 
 MAX_FSM_DEPTH = 10
 
-# Connection matrix for INVOKE edges only. MAINFLOW edges are not checked against
-# it: on the platform the mainflow lives in node config, not the edge list.
+# Connection matrix for INVOKE edges only, matching the shared
+# ``orchestration_connection_policy.json`` fixture. A chain hop is judged by the
+# port-mode rules instead (``_mode_rules``).
 ALLOWED_CONNECTIONS: dict[str, set[str]] = {
     "START": {"AGENT", "FSM", "ADAPTER", "ORCHESTRATION", "TOOL"},
     # END is terminal: the key is the source, so nothing may leave it.
     "END": set(),
-    "AGENT": {"AGENT", "FSM", "TOOL", "REVIEW", "END", "ORCHESTRATION"},
-    "FSM": {"AGENT", "FSM", "POLICY", "REVIEW", "END", "TOOL", "ADAPTER", "ORCHESTRATION"},
-    "ADAPTER": {"AGENT", "FSM", "ADAPTER", "ORCHESTRATION", "END"},
-    "TOOL": {"TOOL", "REVIEW", "AGENT", "FSM", "END", "ADAPTER", "ORCHESTRATION"},
-    "POLICY": {"TOOL", "REVIEW"},
-    "ORCHESTRATION": {"AGENT", "FSM", "ADAPTER", "ORCHESTRATION", "TOOL", "END"},
+    "AGENT": {"TOOL", "REVIEW"},
+    # An ADAPTER is a chain step, never called: a component a caller invokes is a TOOL.
+    "FSM": {"AGENT", "FSM", "POLICY", "REVIEW", "END", "TOOL", "ORCHESTRATION"},
+    "ADAPTER": set(),
+    "TOOL": {"TOOL", "REVIEW", "AGENT", "FSM", "END", "ORCHESTRATION"},
+    # A POLICY has at most one extra port: its agent port reaches an AGENT, its
+    # tool port a TOOL (wiring rule); ``ORCH-POLICY`` judges the port. A POLICY
+    # never reaches a REVIEW.
+    "POLICY": {"TOOL", "AGENT"},
+    "ORCHESTRATION": {"AGENT", "FSM", "ORCHESTRATION", "TOOL", "END"},
     "REVIEW": set(),
 }
 
-# Edge kinds the SDK project format materializes for the mainflow chain. The platform
-# keeps the mainflow in node config, so per-edge structural checks skip them.
+# Edge kinds the SDK project format materializes for the chain. The platform
+# keeps the chain in node config, so per-edge structural checks skip them.
 MAINFLOW_EDGE_KINDS = {"MAINFLOW"}
 
 VALID_PORT_TYPES_BY_CATEGORY: dict[str, set[str]] = {
     "START": {"out", "external_in"},
     "END": {"in", "external_out"},
-    "AGENT": {"in", "out", "tool", "review"},
-    "FSM": {"in", "out", "state", "policy"},
-    "TOOL": {"in", "out", "tool"},
-    "POLICY": {"in", "out", "tool"},
-    "ADAPTER": {"in", "out", "state"},
-    "ORCHESTRATION": {"in", "out"},
-    "REVIEW": {"in", "out"},
+    "AGENT": {"in", "tool", "review"},
+    "FSM": {"in", "state", "policy"},
+    "TOOL": {"in", "tool"},
+    # At most one of ``agent`` / ``tool`` (``ORCH-POLICY``).
+    "POLICY": {"in", "tool", "agent"},
+    "ADAPTER": {"in"},
+    "ORCHESTRATION": {"in"},
+    "REVIEW": {"in"},
 }
-
-# Component types that may sit on the mainflow. TOOL is excluded: it cannot convert
-# its in-port into a phantom out-port to carry the continuation.
-MAINFLOW_COMPONENT_TYPES = {"AGENT", "FSM", "ADAPTER", "ORCHESTRATION"}

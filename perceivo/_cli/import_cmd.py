@@ -28,8 +28,18 @@ import click
     type=click.Path(exists=True, file_okay=False, path_type=Path),
     help="Imported capability project whose members '@member:<name>' nodes nest.",
 )
+@click.option(
+    "--config",
+    "config_path",
+    default=None,
+    help="perceivo.yaml whose secrets source binds the bundle's secret aliases by name.",
+)
 def import_bundle(
-    bundle: Path, output_dir: Path, name_override: str | None, members: Path | None
+    bundle: Path,
+    output_dir: Path,
+    name_override: str | None,
+    members: Path | None,
+    config_path: str | None,
 ) -> None:
     """Convert a platform BUNDLE (component, orchestration or capability) into local files."""
     from ..component import load_bundle as import_component
@@ -46,7 +56,44 @@ def import_bundle(
     except (OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     _warn_about_declared_packages(data)
+    if data.get("export_type") != "component":
+        _bind_secrets(Path(out), config_path)
     click.echo(str(out))
+
+
+def _bind_secrets(project: Path, config_path: str | None) -> None:
+    """Bind secret aliases to the local config's secrets by name; warn about the rest.
+
+    The platform seed walker binds each alias to the org secret of that name and
+    the import route reports the rest as ``unresolved_secrets``. Here the local
+    secrets source plays the org's part. Only names are written, never values.
+    """
+    from .. import config as _config
+    from .._bundle._local_secrets import bind_project_secrets, local_secret_checker
+
+    if not (project / "orchestration.yaml").is_file():
+        return
+    unresolved = bind_project_secrets(
+        project, local_secret_checker(_config.load(config_path)), write=True
+    )
+    warn_unresolved_secrets(unresolved)
+
+
+def warn_unresolved_secrets(unresolved: list[dict]) -> None:
+    """Print one WARNING line naming the aliases no local secret binds (names only)."""
+    if not unresolved:
+        return
+    names = ", ".join(
+        f"{u['alias']} (node {u.get('node_ref')}"
+        + (f" in {u['orchestration_ref']}" if u.get("orchestration_ref") else "")
+        + (", required" if u.get("required") else ", optional")
+        + ")"
+        for u in unresolved
+    )
+    click.echo(
+        f"WARNING: unresolved secrets, no value in the local secrets source: {names}",
+        err=True,
+    )
 
 
 def _warn_about_declared_packages(data: dict) -> None:

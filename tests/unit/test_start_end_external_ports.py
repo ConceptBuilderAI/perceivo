@@ -3,7 +3,7 @@
 The bundler merges each ``orchestration.yaml`` node's ports into its component's
 manifest ports by ``(key, direction)``, so a node that names its external port
 differently from the manifest gives the component a second one. The platform
-refuses that START with "START must have exactly 1 EXTERNAL_IN port (found 2)",
+refuses that START with "START requires 1 'external_in' ports; found 2.",
 and END likewise. The bundler and ``perceivo validate orchestration`` refuse it
 with the same message before upload, and the scaffolds name both sides alike.
 """
@@ -111,8 +111,11 @@ def test_scaffold_validates_including_bundled_ports(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 #: The platform's messages for a START or END carrying a second external port.
-_START_REFUSAL = "START must have exactly 1 EXTERNAL_IN port (found 2)"
-_END_REFUSAL = "END must have exactly 1 EXTERNAL_OUT port (found 2)"
+_START_REFUSAL = "START requires 1 'external_in' ports; found 2."
+_END_REFUSAL = "END requires 1 'external_out' ports; found 2."
+#: The refusal as a sentence inside a longer message, which supplies its own stop.
+_START_SAID = _START_REFUSAL.rstrip(".")
+_END_SAID = _END_REFUSAL.rstrip(".")
 
 
 @pytest.fixture
@@ -129,18 +132,18 @@ def test_a_renamed_start_port_is_refused_by_the_bundler(renamed_start: Path) -> 
     with pytest.raises(TerminalPortShapeError) as caught:
         orchestration_to_bundle(renamed_start)
     assert caught.value.finding == _START_REFUSAL
-    assert str(caught.value).startswith(f"Component 'start': {_START_REFUSAL}. ")
+    assert str(caught.value).startswith(f"Component 'start': {_START_SAID}. ")
     assert (renamed_start / "orchestration.yaml").read_bytes() == before
 
 
 async def test_a_renamed_start_port_is_refused_by_publish(renamed_start: Path) -> None:
-    with pytest.raises(TerminalPortShapeError, match=re.escape(_START_REFUSAL)):
+    with pytest.raises(TerminalPortShapeError, match=re.escape(_START_SAID)):
         await publish(str(renamed_start), name="renamed", dry_run=True)
 
 
 def test_a_renamed_start_port_fails_validation(renamed_start: Path) -> None:
     report = validate_orchestration(renamed_start, validate_scripts=False)
-    refused = [c for c in report.errors if _START_REFUSAL in c.message]
+    refused = [c for c in report.errors if _START_SAID in c.message]
     assert not report.valid
     assert [c.id for c in refused] == ["ORCH-BUNDLE-PORTS-001"], [c.message for c in report.errors]
 
@@ -152,7 +155,7 @@ def test_a_renamed_end_port_is_refused_by_the_bundler(tmp_path: Path) -> None:
         orchestration_to_bundle(project)
     assert caught.value.finding == _END_REFUSAL
     report = validate_orchestration(project, validate_scripts=False)
-    assert [c.id for c in report.errors if _END_REFUSAL in c.message] == ["ORCH-BUNDLE-PORTS-001"]
+    assert [c.id for c in report.errors if _END_SAID in c.message] == ["ORCH-BUNDLE-PORTS-001"]
 
 
 #: A pinned START listing a second external port beside the manifest's.
@@ -187,9 +190,9 @@ def test_validation_judges_the_external_row_as_written(tmp_path: Path, pinned: b
 
     report = validate_orchestration(project, validate_scripts=False)
     refused = [c for c in report.errors if c.id == "ORCH-BUNDLE-PORTS-001"]
-    assert [c.message.split(". ")[0] for c in refused] == [
-        f"Component 'start': {_START_REFUSAL}"
-    ], [c.message for c in report.errors]
+    assert [c.message.split(". ")[0] for c in refused] == [f"Component 'start': {_START_SAID}"], [
+        c.message for c in report.errors
+    ]
     loaded = _load_from_directory(str(project))
     assert loaded is not None
     rows = [p for p in loaded["ports"] if p["port_type"] == "external_in"]
@@ -231,12 +234,12 @@ def test_duplicate_external_port_fails_validation_on_the_bundle(duplicate_projec
     bundled = [c for c in report.errors if c.id.startswith("ORCH-BUNDLE-PORTS-")]
     assert not report.valid
     assert len(bundled) == 1, [c.message for c in report.errors]
-    assert bundled[0].message.startswith(f"Component 'start': {_START_REFUSAL}. ")
+    assert bundled[0].message.startswith(f"Component 'start': {_START_SAID}. ")
 
 
 def test_bundled_finding_already_reported_is_not_repeated(duplicate_project: Path) -> None:
     report = validate_orchestration(duplicate_project, validate_scripts=True)
-    messages = [c.message for c in report.errors if "EXTERNAL_IN" in c.message]
+    messages = [c.message for c in report.errors if "'external_in'" in c.message]
     assert not report.valid
     assert len(messages) == 1, messages
 

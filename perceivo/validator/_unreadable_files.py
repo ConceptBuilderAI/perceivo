@@ -5,6 +5,18 @@ from __future__ import annotations
 from ._report import ValidationCheck
 
 
+def missing_script_check(script_name: str) -> ValidationCheck:
+    """The refusal of a graph node naming a script that is not there; export refuses it too."""
+    return ValidationCheck(
+        id="VAL-SCRIPT-MISSING-001",
+        severity="error",
+        category="interface",
+        title="Script not found",
+        message=f"The graph names the script {script_name!r} and it is not there.",
+        suggestion="Restore the file, or correct the node's script in orchestration.yaml.",
+    )
+
+
 def unreadable_script_check(reason: str) -> ValidationCheck:
     """The refusal of a script file that cannot be read; export refuses it too."""
     return ValidationCheck(

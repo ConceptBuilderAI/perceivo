@@ -2,35 +2,37 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Optional
 
 from .._contracts import validate_artifact_constraints, validate_port_contract_match
-from .._report import ValidationCheck, ValidationReport
-from .._type_names import (
-    invalid_declaration_schema_types,
-    invalid_port_schema_types,
-    invalid_property_type_message,
-)
+from .._exposed_in import exposed_in_checks
+from .._report import ValidationCheck, ValidationReport, verdict
 from ._bundle_ports import bundled_port_checks
 from ._component_checks import component_checks
 from ._constants import ALLOWED_CONNECTIONS, MAINFLOW_EDGE_KINDS
-from ._edges import (
-    Finding,
-    edge_rule_findings,
-    mainflow_continuation_findings,
-    port_type_findings,
+from ._declaration_findings import (
+    declared_out_port_findings,
+    policy_port_count_findings,
+    property_type_findings,
 )
+from ._edges import _port_type, edge_rule_findings, port_type_findings
 from ._loader import _load_from_directory
 from ._mainflow_dataflow import (
     _downstream_contract_port,
     compute_available_response_fields,
     with_effective_contract,
 )
+from ._mainflow_sequence import mainflow_sequence_findings
+from ._mode_rules import port_mode_checks
 from ._nested import nested_project_checks
 from ._nested_ports import apply_nested_port_fields, unresolved_nested_nodes
+from ._node_identity import duplicate_node_id_checks
 from ._node_rules import (
-    _validate_phantom_mainflow_targets,
+    _node_key,
+    _node_type_of,
+    _validate_pass_through_targets,
     _validate_required_input_parameters,
     _validate_required_secrets,
     _validate_review_survey_spec,
@@ -44,6 +46,9 @@ from ._ports import (
 )
 from ._record_checks import component_record_checks
 from ._review_answer_keys import validate_review_answer_keys
+from ._review_nodes import continue_mode_port_map, manifest_lookup, review_override_checks
+from ._review_ports import review_port_survey_findings
+from ._secret_deferral import drop_deferred_secret_checks
 from ._structure import (
     _validate_end_connections,
     _validate_fsm_depth,
@@ -66,44 +71,6 @@ def _append_graph_findings(checks: list[ValidationCheck], findings: Any) -> None
         )
 
 
-def _property_type_findings(
-    nodes: list[dict[str, Any]], ports: list[dict[str, Any]]
-) -> list[Finding]:
-    """Return every port schema type and declaration ``_schema_type`` outside the vocabulary.
-
-    The platform validates the same values on write and refuses a non-canonical
-    spelling (``number``, ``int``, ``double``) with HTTP 400 rather than rewriting
-    it. A declaration's widget ``type`` is not judged: ``number`` is a legitimate
-    numeric editor there.
-    """
-    findings: list[Finding] = []
-    for port in ports:
-        if not isinstance(port, dict):
-            continue
-        for path, value in invalid_port_schema_types(port, f"port '{port.get('id', '')}'"):
-            findings.append(
-                (
-                    "ORCH-PROPTYPE",
-                    "Invalid property type",
-                    invalid_property_type_message(value, path),
-                )
-            )
-    for node in nodes:
-        if not isinstance(node, dict):
-            continue
-        for path, value in invalid_declaration_schema_types(
-            node.get("config"), f"node '{node.get('id', '')}'"
-        ):
-            findings.append(
-                (
-                    "ORCH-PROPTYPE",
-                    "Invalid property type",
-                    invalid_property_type_message(value, path),
-                )
-            )
-    return findings
-
-
 def _load_project(
     project_dir: str, checks: list[ValidationCheck], validate_scripts: bool
 ) -> Optional[dict[str, Any]]:
@@ -114,16 +81,23 @@ def _load_project(
         return None
     checks.extend(component_record_checks(project_dir, loaded))
     checks.extend(component_checks(loaded, validate_scripts))
+    checks.extend(duplicate_node_id_checks(loaded["nodes"]))
     return loaded
 
 
 def _append_connection_check(
-    checks: list[ValidationCheck], edge_kind: Any, source_type: str, target_type: str
+    checks: list[ValidationCheck],
+    edge_kind: Any,
+    source_type: str,
+    target_type: str,
+    source_port: dict[str, Any],
 ) -> None:
     """Append the connection-matrix check for one edge, if it applies and fails."""
-    # The connection matrix applies only to INVOKE edges: on the platform the mainflow
-    # is node config, and the chain is validated structurally elsewhere.
-    if str(edge_kind).upper() in MAINFLOW_EDGE_KINDS:
+    # A chain hop out of a Pass-through node's ``virtual`` port is node config on the
+    # platform and is judged by the port-mode rules. A MAINFLOW edge from a DECLARED
+    # out port (START's) is stored as an edge there and meets the matrix, as here.
+    declared_out = not source_port.get("virtual") and _port_type(source_port) == "out"
+    if str(edge_kind).upper() in MAINFLOW_EDGE_KINDS and not declared_out:
         return
     allowed = ALLOWED_CONNECTIONS.get(source_type, set())
     if target_type and target_type not in allowed:
@@ -170,7 +144,7 @@ def _append_artifact_checks(
     checks: list[ValidationCheck],
     source_port: dict[str, Any],
     target_port: dict[str, Any],
-    port_map: dict[str, dict[str, Any]],
+    port_map: Mapping[str, dict[str, Any]],
     edge_kind: Any,
     unresolved_nodes: frozenset[str],
 ) -> None:
@@ -263,7 +237,7 @@ def _append_contract_checks(
 def _append_edge_checks(
     checks: list[ValidationCheck],
     edge: dict[str, Any],
-    port_map: dict[str, dict[str, Any]],
+    port_map: Mapping[str, dict[str, Any]],
     node_type: Any,
     available_response_fields: dict[str, Any],
     unresolved_nodes: frozenset[str] = frozenset(),
@@ -278,14 +252,14 @@ def _append_edge_checks(
     if not source_port or not target_port:
         return
 
-    edge_kind = edge.get("kind", edge.get("edge_kind", "MAINFLOW"))
+    edge_kind = edge.get("kind") or edge.get("edge_kind") or ""  # never inferred
     source_type = node_type(source_port.get("node_id", ""))
     target_type = node_type(target_port.get("node_id", ""))
 
     # Structural rules: direction, layered source and bidirectional port pairing.
     _append_graph_findings(checks, edge_rule_findings(edge, port_map, node_type))
 
-    _append_connection_check(checks, edge_kind, source_type, target_type)
+    _append_connection_check(checks, edge_kind, source_type, target_type, source_port)
 
     unresolved_sides = frozenset(
         side
@@ -334,6 +308,10 @@ def validate_orchestration(
             component files.
         validate_scripts: Whether to also validate each component's script.
 
+    A template project -- ``orchestration.yaml`` carries
+    ``config.is_orchestration_template`` -- may leave ports open, as the platform
+    allows when it saves a template. A nested project is validated in full.
+
     Returns:
         A :class:`ValidationReport` with all findings.
 
@@ -352,6 +330,7 @@ def validate_graph(
     edges: Optional[list[dict[str, Any]]] = None,
     ports: Optional[list[dict[str, Any]]] = None,
     component_types: Optional[dict[str, str]] = None,
+    allow_open_ports: bool = False,
 ) -> ValidationReport:
     """Validate an orchestration graph held in memory (private).
 
@@ -360,8 +339,16 @@ def validate_graph(
         edges: List of edge dicts (source_port_id, target_port_id, kind).
         ports: List of port dicts (id, node_id, direction, port_type, ...).
         component_types: Optional mapping of node_id to component type.
+        allow_open_ports: Skip the every-port-connected rule (a template).
     """
-    return _validate(None, nodes=nodes, edges=edges, ports=ports, component_types=component_types)
+    return _validate(
+        None,
+        nodes=nodes,
+        edges=edges,
+        ports=ports,
+        component_types=component_types,
+        allow_open_ports=allow_open_ports,
+    )
 
 
 def _validate(
@@ -372,8 +359,18 @@ def _validate(
     ports: Optional[list[dict[str, Any]]] = None,
     component_types: Optional[dict[str, str]] = None,
     validate_scripts: bool = True,
+    bindable_secrets: frozenset[str] = frozenset(),
+    allow_open_ports: Optional[bool] = None,
 ) -> ValidationReport:
-    """The one implementation behind both entry points."""
+    """The one implementation behind both entry points.
+
+    ``bindable_secrets`` names the secrets a later bind stage fills; a null,
+    declared binding for one of them is not reported (see ``_secret_deferral``).
+    Empty, the default, defers nothing.
+
+    ``allow_open_ports`` skips every-port-connected (a template); ``None`` reads it
+    from the project's ``is_orchestration_template`` marker.
+    """
     checks: list[ValidationCheck] = []
     bundled_ports: Optional[dict[str, list[dict[str, Any]]]] = None
 
@@ -385,6 +382,8 @@ def _validate(
         edges = loaded["edges"]
         ports = loaded["ports"]
         component_types = loaded["component_types"]
+        if allow_open_ports is None:
+            allow_open_ports = loaded.get("is_template", False)
         bundled_ports = loaded.get("bundled_ports")
 
     if not nodes or not edges or not ports:
@@ -414,39 +413,65 @@ def _validate(
     if project_dir is not None:
         apply_nested_port_fields(project_dir, nodes, ports, _node_type, _load_from_directory)
 
-    _append_graph_findings(checks, _property_type_findings(nodes, ports))
+    _append_graph_findings(checks, property_type_findings(nodes, ports))
 
     checks.extend(_validate_mainflow_structure(nodes, edges, ports, _node_type))
     checks.extend(_validate_end_connections(nodes, edges, port_map, _node_type))
     checks.extend(_validate_fsm_depth(nodes, edges, ports, _node_type))
 
     # Node-scoped rules: a port's port_type must be legal for its node's category, and
-    # only a mainflow-capable component may continue the mainflow.
+    # each node's mode must fit its type and its place on the chain.
     node_findings = list(port_type_findings(ports, _node_type))
-    node_findings += mainflow_continuation_findings(nodes, ports, edges, _node_type)
+    node_findings += policy_port_count_findings(ports, _node_type)
+    node_findings += declared_out_port_findings(ports, _node_type)
+    node_findings += mainflow_sequence_findings(nodes, ports, edges, _node_type)
     _append_graph_findings(checks, node_findings)
+    checks.extend(port_mode_checks(nodes, ports, edges, _node_type))
 
     available_response_fields = compute_available_response_fields(nodes, ports, edges)
     unresolved_nodes = (
         unresolved_nested_nodes(nodes, _node_type) if project_dir is not None else frozenset()
     )
+    manifest_of = (
+        manifest_lookup(loaded.get("component_by_node"))
+        if project_dir is not None and loaded is not None
+        else None
+    )
+    # Ruling 10: a continue-mode REVIEW answers its caller with exactly the continue keys.
+    edge_port_map = continue_mode_port_map(nodes, port_map, _node_type, manifest_of)
     for edge in edges:
         _append_edge_checks(
-            checks, edge, port_map, _node_type, available_response_fields, unresolved_nodes
+            checks, edge, edge_port_map, _node_type, available_response_fields, unresolved_nodes
         )
 
-    checks.extend(_validate_single_edge_per_port(ports, edges))
-    checks.extend(_validate_all_ports_connected(ports, edges, _node_type, nodes))
+    checks.extend(_validate_single_edge_per_port(ports, edges, nodes))
+    checks.extend(exposed_in_checks(ports, edges, _node_type))
+    if not allow_open_ports:  # a template may leave ports open; nothing else is relaxed
+        checks.extend(_validate_all_ports_connected(ports, edges, _node_type, nodes))
     checks.extend(_validate_fsm_requires_policy(nodes, ports, edges, _node_type))
     checks.extend(_validate_fsm_state_ports_connected(nodes, ports, edges, _node_type))
     checks.extend(_validate_declared_slots_listed(nodes, ports, _node_type, bundled_ports))
 
     # Node-config rules; each is a no-op when its config key is absent.
-    checks.extend(_validate_review_survey_spec(nodes, _node_type))
-    checks.extend(validate_review_answer_keys(nodes, _node_type))
-    checks.extend(_validate_required_secrets(nodes, _node_type))
+    checks.extend(_validate_review_survey_spec(nodes, _node_type, manifest_of))
+    checks.extend(validate_review_answer_keys(nodes, _node_type, manifest_of))
+    _append_graph_findings(
+        checks, review_port_survey_findings(nodes, edges, port_map, _node_type, manifest_of)
+    )
+    checks.extend(
+        review_override_checks(
+            nodes,
+            lambda node, index: _node_type_of(node, _node_key(node, index), _node_type) == "REVIEW",
+            manifest_of,
+        )
+    )
+    checks.extend(
+        drop_deferred_secret_checks(
+            _validate_required_secrets(nodes, _node_type), nodes, bindable_secrets
+        )
+    )
     checks.extend(_validate_required_input_parameters(nodes, _node_type))
-    checks.extend(_validate_phantom_mainflow_targets(nodes, _node_type))
+    checks.extend(_validate_pass_through_targets(nodes))
 
     # Nested projects are validated too, and components are judged as publish bundles
     # them, with node ports merged.
@@ -455,12 +480,17 @@ def _validate(
             project_dir,
             nodes,
             _node_type,
-            lambda child: validate_orchestration(child, validate_scripts=validate_scripts),
+            lambda child: _validate(
+                str(child),
+                validate_scripts=validate_scripts,
+                bindable_secrets=bindable_secrets,
+                allow_open_ports=False,
+            ),
         )
         refused = any(refuses_bundle(c) for c in checks + nested)
         reported = {c.message for c in checks}
         checks.extend(bundled_port_checks(project_dir, _node_type, reported, file_refused=refused))
         checks.extend(nested)
 
-    valid = not any(c.severity == "error" for c in checks)
-    return ValidationReport(valid=valid, checks=checks)
+    # A component's platform warning blocks as it does on the platform (full profile).
+    return ValidationReport(valid=verdict(checks), checks=checks)

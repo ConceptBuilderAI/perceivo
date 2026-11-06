@@ -15,7 +15,9 @@ def _start_agent_end():
     ports = [
         {"id": "ps_out", "node_id": "s", "direction": "out", "port_type": "out"},
         {"id": "pa_in", "node_id": "a", "direction": "in", "port_type": "in"},
-        {"id": "pa_out", "node_id": "a", "direction": "out", "port_type": "out"},
+        # The AGENT's Pass-through out: a phantom (virtual) port of the placement,
+        # not the component, and the only port that carries its mainflow.
+        {"id": "pa_out", "node_id": "a", "direction": "out", "port_type": "out", "virtual": True},
         {"id": "pe_in", "node_id": "e", "direction": "in", "port_type": "in"},
     ]
     edges = [

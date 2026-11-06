@@ -1,0 +1,250 @@
+{
+  "export_version": "1.0",
+  "export_type": "component",
+  "exported_at": "2026-10-10T00:00:00Z",
+  "component": {
+    "asset_id": null,
+    "name": "SEQUENTIAL EXECUTOR COMPONENT (SYSTEM, READ-ONLY)",
+    "category": "FSM",
+    "description": "What it does Runs a list of steps one after another, in order, and returns every step's result. It is the Sequential Executor as a single component: drop it on the canvas and its decision policy is placed and wired with it.\n\nHow it works Each state slot holds one component. The executor invokes the slots in the order the States list names them, passing each result forward, and asks its policy after every pass whether to loop again or finish. A slot that is listed but not connected stops the run with an error naming that slot, instead of being skipped. Looping repeats the whole sequence until an exit condition matches or the iteration ceiling is hit.\n\nConfigure\n- States - how many slots there are, from one to ten, and their order. It starts with two.\n- Enable looping - repeat the sequence rather than running once.\n- Max iterations - hard stop for a loop, so it cannot run away.\n- Exit conditions - field, operator and value tests that end the loop when any one matches.\n- Forward input to states - pass the original input to every step, not just the first.\n- Flat accumulation - merge results into one object instead of nesting per step.\n\nIn and out In: the run's data. Out: the run's input plus each step's result under its slot name, or one merged object with flat accumulation.\n\nUse it when A fixed series of steps must run in order, optionally repeating until a condition is met. Set the number of states in the Inspector and connect a component to every slot before you run it.",
+    "short_description": "Runs its state slots one after another, in order, and returns every step's result.",
+    "tags": [],
+    "config": {
+      "detected_endpoints": [],
+      "fsm": {
+        "max_steps": 1
+      },
+      "icon": {
+        "type": "lucide",
+        "value": "list-ordered"
+      },
+      "input_parameters": {
+        "declarations": [
+          {
+            "default": false,
+            "description": "When enabled, states are executed repeatedly until an exit condition is met or max iterations is reached. When disabled, states are executed once in order.",
+            "label": "Enable Looping",
+            "name": "enable_looping",
+            "type": "boolean"
+          },
+          {
+            "constraints": {
+              "max": 1000,
+              "min": 1
+            },
+            "default": 10,
+            "depends_on": {
+              "parameter": "enable_looping",
+              "visible_when": [
+                true
+              ]
+            },
+            "description": "Maximum number of loop iterations (safety limit)",
+            "label": "Max Iterations",
+            "name": "max_iterations",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "default": "[]",
+            "depends_on": {
+              "parameter": "enable_looping",
+              "visible_when": [
+                true
+              ]
+            },
+            "description": "JSON array of exit conditions (managed by Loop Editor UI)",
+            "label": "Exit Conditions",
+            "name": "exit_conditions",
+            "type": "text_long"
+          },
+          {
+            "default": "[]",
+            "description": "JSON array of state port configurations (managed by Loop Editor UI)",
+            "label": "States Configuration",
+            "name": "states",
+            "type": "text_long"
+          },
+          {
+            "default": false,
+            "description": "Namespaced mode only: every state after the first receives the executor's original input merged with the prior states' namespaced outputs. Flat mode always does this.",
+            "label": "Forward Input To States",
+            "name": "forward_input_to_states",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "default": false,
+            "description": "Merge state outputs flat instead of namespacing under port names. Each state receives all prior outputs plus executor input.",
+            "label": "Flat Accumulation",
+            "name": "flat_accumulation",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "values": {
+          "enable_looping": false,
+          "exit_conditions": "[]",
+          "flat_accumulation": false,
+          "forward_input_to_states": false,
+          "max_iterations": 10,
+          "states": "[{\"port_name\":\"state_1\"},{\"port_name\":\"state_2\"}]"
+        }
+      },
+      "is_sequential_executor": true,
+      "port_order": [
+        "input",
+        "policy",
+        "state_1",
+        "state_2"
+      ],
+      "port_sides": {
+        "input": "left",
+        "policy": "top",
+        "state_1": "bottom",
+        "state_2": "bottom"
+      },
+      "default_policy_component_id": "a0000000-0000-000a-00c0-000000000021"
+    },
+    "additional_packages": null,
+    "requires_gpu": false,
+    "artifact_type_input": null,
+    "artifact_type_output": null,
+    "script": "import perceivo\nimport json as _json\n\n_NONE_ARTIFACT = perceivo.primitives.Artifact(type=perceivo.primitives.ArtifactType.NONE, data=None)\n\n\nclass UnwiredStateError(RuntimeError):\n    \"\"\"A state named in the States list has no connection.\n\n    Raised instead of ending the sequence early: stopping quietly would report\n    success for steps that never ran. Only an EMPTY States list probes\n    state_1 upward and treats the first unconnected slot as the end.\n    \"\"\"\n\n    def __init__(self, port_name):\n        self.port_name = port_name\n        super().__init__(\n            f\"Sequential Executor: state '{port_name}' is listed in States but has no \"\n            \"connection. Connect a component to it or remove it from the list.\"\n        )\n\n\n\n\nasync def _run_flat(state_ports, original_data, enable_looping,\n                    max_iterations, exit_conditions, input_artifact,\n                    states_listed=False):\n    \"\"\"Flat accumulation inter-state flow. Final output is always namespaced.\"\"\"\n    iteration = 0\n    accumulated = dict(original_data)\n    current_artifact = input_artifact\n    state_results = {}\n    artifact_map = {}\n\n    while iteration < max_iterations:\n        iteration += 1\n        if enable_looping:\n            perceivo.log.info(f\"Iteration {iteration}/{max_iterations}\")\n            accumulated = dict(original_data)\n            state_results = {}\n            artifact_map = {}\n\n        for port_name in state_ports:\n            try:\n                perceivo.log.info(\n                    f\"Flat: invoking {port_name} with keys={list(accumulated.keys())}\"\n                )\n                result = await perceivo.flow.invoke(\n                    port_name=port_name,\n                    request_data=accumulated,\n                    artifact=current_artifact,\n                )\n                if result and isinstance(result, dict):\n                    resp = result.get(\"response_data\", {})\n                    if isinstance(resp, dict):\n                        accumulated.update(resp)\n                        state_results[port_name] = resp\n                        perceivo.log.info(\n                            f\"Flat: {port_name} added keys={list(resp.keys())}\"\n                        )\n                    else:\n                        state_results[port_name] = {}\n\n                    # Artifact tracking\n                    if result.get(\"artifact\") is not None:\n                        current_artifact = result[\"artifact\"]\n                        artifact_map[port_name] = result[\"artifact\"]\n                        perceivo.log.info(f\"Flat: {port_name} produced artifact\")\n                    else:\n                        current_artifact = input_artifact\n                        artifact_map[port_name] = _NONE_ARTIFACT\n                else:\n                    state_results[port_name] = {}\n                    artifact_map[port_name] = _NONE_ARTIFACT\n            except perceivo.flow.PortNotConnectedError as e:\n                if states_listed:\n                    raise UnwiredStateError(port_name) from e\n                perceivo.log.info(f\"No connection for {port_name}, finished state enumeration\")\n                break\n            except Exception as e:\n                # Fail-closed: a state slot that RAISES must fail the\n                # run, not be swallowed into a false-success COMPLETED result.\n                # Re-raise so the exception propagates and the run is marked\n                # FAILED. Slots that return success-shaped failures without\n                # raising are unaffected and still flow through normally.\n                perceivo.log.error(f\"State '{port_name}' raised; failing closed: {str(e)}\")\n                raise\n\n        if not enable_looping:\n            break\n\n        # Evaluate exit conditions via policy\n        policy_result = await perceivo.flow.invoke(\n            port_name=\"policy\",\n            request_data={\n                \"data\": accumulated,\n                \"exit_conditions\": exit_conditions,\n                \"iteration\": iteration,\n                \"max_iterations\": max_iterations,\n            },\n        )\n\n        should_exit = False\n        if policy_result and isinstance(policy_result, dict):\n            resp = policy_result.get(\"response_data\", {})\n            should_exit = resp.get(\"should_exit\", False)\n            exit_reason = resp.get(\"exit_reason\", None)\n\n        if should_exit:\n            perceivo.log.info(f\"Loop exiting at iteration {iteration}: {exit_reason}\")\n            break\n    else:\n        perceivo.log.info(f\"Loop completed: max_iterations ({max_iterations}) reached\")\n\n    # Determine final artifact: last non-None state artifact, or input\n    final_artifact = input_artifact\n    for port_name in reversed(list(artifact_map.keys())):\n        if artifact_map[port_name].type != perceivo.primitives.ArtifactType.NONE:\n            final_artifact = artifact_map[port_name]\n            break\n\n    return state_results, artifact_map, final_artifact\n\n\n\nasync def _run_namespaced(state_ports, original_data, forward_input,\n                          enable_looping, max_iterations, exit_conditions,\n                          input_artifact, states_listed=False):\n    \"\"\"Namespaced accumulation inter-state flow. Final output is always namespaced.\"\"\"\n    iteration = 0\n    state_results = {}\n    current_artifact = input_artifact\n    artifact_map = {}\n\n    while iteration < max_iterations:\n        iteration += 1\n        if enable_looping:\n            perceivo.log.info(f\"Iteration {iteration}/{max_iterations}\")\n            state_results = {}\n            artifact_map = {}\n\n        for port_name in state_ports:\n            try:\n                if not state_results:\n                    # First state: always gets executor input\n                    request = dict(original_data)\n                elif forward_input:\n                    # Forward mode: executor input + accumulated namespaced outputs\n                    request = {**original_data, **state_results}\n                    perceivo.log.info(\n                        f\"Namespaced+forward: {port_name} gets original_keys=\"\n                        f\"{list(original_data.keys())} + state_keys=\"\n                        f\"{list(state_results.keys())}\"\n                    )\n                else:\n                    # Normal mode: only accumulated namespaced state outputs\n                    request = dict(state_results)\n\n                result = await perceivo.flow.invoke(\n                    port_name=port_name,\n                    request_data=request,\n                    artifact=current_artifact,\n                )\n                if result and isinstance(result, dict):\n                    resp = result.get(\"response_data\", {})\n                    if isinstance(resp, dict):\n                        state_results[port_name] = resp\n                    else:\n                        state_results[port_name] = {}\n\n                    # Artifact tracking\n                    if result.get(\"artifact\") is not None:\n                        current_artifact = result[\"artifact\"]\n                        artifact_map[port_name] = result[\"artifact\"]\n                        perceivo.log.info(f\"Namespaced: {port_name} produced artifact\")\n                    else:\n                        current_artifact = input_artifact\n                        artifact_map[port_name] = _NONE_ARTIFACT\n                else:\n                    state_results[port_name] = {}\n                    artifact_map[port_name] = _NONE_ARTIFACT\n            except perceivo.flow.PortNotConnectedError as e:\n                if states_listed:\n                    raise UnwiredStateError(port_name) from e\n                perceivo.log.info(f\"No connection for {port_name}, finished state enumeration\")\n                break\n            except Exception as e:\n                # Fail-closed: a state slot that RAISES must fail the\n                # run, not be swallowed into a false-success COMPLETED result.\n                # Re-raise so the exception propagates and the run is marked\n                # FAILED. Slots that return success-shaped failures without\n                # raising are unaffected and still flow through normally.\n                perceivo.log.error(f\"State '{port_name}' raised; failing closed: {str(e)}\")\n                raise\n\n        if not enable_looping:\n            break\n\n        # Evaluate exit conditions via policy\n        policy_result = await perceivo.flow.invoke(\n            port_name=\"policy\",\n            request_data={\n                \"data\": state_results,\n                \"exit_conditions\": exit_conditions,\n                \"iteration\": iteration,\n                \"max_iterations\": max_iterations,\n            },\n        )\n\n        should_exit = False\n        if policy_result and isinstance(policy_result, dict):\n            resp = policy_result.get(\"response_data\", {})\n            should_exit = resp.get(\"should_exit\", False)\n            exit_reason = resp.get(\"exit_reason\", None)\n\n        if should_exit:\n            perceivo.log.info(f\"Loop exiting at iteration {iteration}: {exit_reason}\")\n            break\n    else:\n        perceivo.log.info(f\"Loop completed: max_iterations ({max_iterations}) reached\")\n\n    # Determine final artifact: last non-None state artifact, or input\n    final_artifact = input_artifact\n    for port_name in reversed(list(artifact_map.keys())):\n        if artifact_map[port_name].type != perceivo.primitives.ArtifactType.NONE:\n            final_artifact = artifact_map[port_name]\n            break\n\n    return state_results, artifact_map, final_artifact\n\n\n\n\n@perceivo.fsm\nasync def sequential_executor(input: perceivo.primitives.FsmInput) -> perceivo.primitives.FsmOutput:\n    flat_mode = perceivo.params.get(\"flat_accumulation\", \"false\")\n    flat_mode = str(flat_mode).lower() in (\"true\", \"1\", \"yes\")\n\n    enable_looping = perceivo.params.get(\"enable_looping\", \"false\")\n    enable_looping = str(enable_looping).lower() in (\"true\", \"1\", \"yes\")\n\n    forward_input = perceivo.params.get(\"forward_input_to_states\", \"false\")\n    forward_input = str(forward_input).lower() in (\"true\", \"1\", \"yes\")\n\n    exit_conditions_raw = perceivo.params.get(\"exit_conditions\", \"[]\")\n    max_iterations = int(perceivo.params.get(\"max_iterations\", 10))\n    states_raw = perceivo.params.get(\"states\", \"[]\")\n\n    try:\n        exit_conditions = _json.loads(exit_conditions_raw) if isinstance(exit_conditions_raw, str) else exit_conditions_raw\n    except (ValueError, TypeError):\n        exit_conditions = []\n\n    try:\n        states = _json.loads(states_raw) if isinstance(states_raw, str) else states_raw\n    except (ValueError, TypeError):\n        states = []\n\n    # Determine state ports to execute\n    if states:\n        state_ports = [s.get(\"port_name\", f\"state_{i+1}\") for i, s in enumerate(states)]\n    else:\n        state_ports = [f\"state_{i}\" for i in range(1, 11)]\n\n    # Initial executor input\n    original_data = dict(input.request_data or {})\n    input_artifact = None\n    if input.artifact:\n        input_artifact = input.artifact\n\n    perceivo.log.info(\n        f\"Sequential Executor: mode={'flat' if flat_mode else 'namespaced'}, \"\n        f\"forward_input={forward_input}, looping={enable_looping}, \"\n        f\"input keys={list(original_data.keys())}\"\n    )\n\n    if not enable_looping:\n        max_iterations = 1\n\n    # Execute states: both modes return the same tuple\n    if flat_mode:\n        state_results, artifact_map, final_artifact = await _run_flat(\n            state_ports, original_data, enable_looping, max_iterations,\n            exit_conditions, input_artifact, states_listed=bool(states),\n        )\n    else:\n        state_results, artifact_map, final_artifact = await _run_namespaced(\n            state_ports, original_data, forward_input, enable_looping,\n            max_iterations, exit_conditions, input_artifact, states_listed=bool(states),\n        )\n\n    # ALWAYS namespaced final output\n    response_data = {\"input\": original_data}\n    response_data.update(state_results)\n\n    perceivo.log.info(\n        f\"Sequential Executor complete: output keys={list(response_data.keys())}, \"\n        f\"artifacts={list(artifact_map.keys())}, \"\n        f\"has_final_artifact={final_artifact is not None and final_artifact.type != perceivo.primitives.ArtifactType.NONE}\"\n    )\n\n    if final_artifact is None:\n        # No artifact arrived on the input port and no slot produced one, so the\n        # optional(json) output is absent on this path. artifact_map then holds\n        # only NONE placeholders, so nothing is lost by omitting it.\n        return perceivo.primitives.FsmOutput(response_data=response_data)\n\n    return perceivo.primitives.FsmOutput(\n        artifact=final_artifact,\n        artifacts=artifact_map,\n        response_data=response_data,\n    )\n",
+    "manifest_yaml": "extension_type: fsm\nname: Sequential Executor\ndescription: >\n  Executes its wired state slots one after another, in order. Enable looping to\n  repeat the sequence until an exit condition is met or the iteration limit is\n  reached. Output is namespaced by slot.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: optional(json)\n    artifact_type_output: optional(json)\n    request_data_contract: dynamic\n    request_data_contract_reason: forwards the inbound dict merged with prior state outputs\n    response_data_contract: dynamic\n    response_data_contract_reason: >-\n      Slot keys are the port names named by the `states` input parameter (or the\n      probed state_N ports when it is empty); only `input` is statically known.\n    response_data:\n      input: object - The executor's own inbound request_data, echoed back.\n      state_1: object (optional) - response_data returned by the state_1 slot.\n      state_2: object (optional) - response_data returned by the state_2 slot.\n\nstate_ports_dispatch: dynamic\nstate_ports_dispatch_reason: >-\n  Slots are invoked by the port names listed in the `states` input parameter\n  (or the probed state_1, state_2, ... ports when it is empty), so the set and\n  order of invoked state ports is instance configuration.\n\nstate_ports:\n  - port_name: state_1\n    artifact_type_input: none\n    artifact_type_output: none\n  - port_name: state_2\n    artifact_type_input: none\n    artifact_type_output: none\n\npolicy_ports:\n  - port_name: policy\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      data: object - The data the exit conditions are tested against (the flat accumulator, or the namespaced slot outputs).\n      exit_conditions: array - The parsed exit_conditions parameter.\n      iteration: integer - The iteration that just completed.\n      max_iterations: integer - The max_iterations parameter.\n    response_data:\n      should_exit: boolean - Whether the loop should stop after this iteration.\n      exit_reason: string (optional) - Human-readable reason the loop stopped.\n\ninput_parameters:\n  - name: enable_looping\n    type: boolean\n    label: Enable Looping\n    default: false\n    description: Repeat the whole sequence until the policy says to stop. The policy port is invoked only when this is on.\n  - name: max_iterations\n    type: integer\n    label: Max Iterations\n    default: 10\n    description: Hard cap on loop iterations.\n  - name: exit_conditions\n    type: text_long\n    label: Exit Conditions\n    default: \"[]\"\n    description: JSON array of field/operator/value tests evaluated by the policy.\n  - name: states\n    type: text_long\n    label: States Configuration\n    default: \"[]\"\n    description: JSON array naming the slots to run, in order. Empty means probe state_1 upward.\n  - name: forward_input_to_states\n    type: boolean\n    label: Forward Input To States\n    default: false\n    description: >-\n      Namespaced mode only. Give every slot after the first the executor's\n      original input as well as the prior slots' namespaced output. Flat mode\n      always does this.\n  - name: flat_accumulation\n    type: boolean\n    label: Flat Accumulation\n    default: false\n    description: Merge slot outputs into one dict instead of namespacing them by slot.\n",
+    "ports": [
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "json",
+        "artifact_type_output": "optional(json)",
+        "artifact_types": [
+          "json"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "IN",
+        "key": "input",
+        "label": "Input",
+        "multi_artifact": false,
+        "port_type": "in",
+        "post_tool_contract": null,
+        "request_data_schema": null,
+        "response_data_schema": {
+          "input": {
+            "required": true,
+            "type": "object"
+          },
+          "state_1": {
+            "required": false,
+            "type": "object"
+          },
+          "state_2": {
+            "required": false,
+            "type": "object"
+          }
+        },
+        "tool_call": false
+      },
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "none",
+        "artifact_type_output": "none",
+        "artifact_types": [
+          "none"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "OUT",
+        "key": "policy",
+        "label": "Policy",
+        "multi_artifact": false,
+        "port_type": "policy",
+        "post_tool_contract": null,
+        "request_data_schema": {
+          "data": {
+            "required": true,
+            "type": "object"
+          },
+          "exit_conditions": {
+            "required": true,
+            "type": "array"
+          },
+          "iteration": {
+            "required": true,
+            "type": "integer"
+          },
+          "max_iterations": {
+            "required": true,
+            "type": "integer"
+          }
+        },
+        "response_data_schema": {
+          "exit_reason": {
+            "required": false,
+            "type": "string"
+          },
+          "should_exit": {
+            "required": true,
+            "type": "boolean"
+          }
+        },
+        "tool_call": false
+      },
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "none",
+        "artifact_type_output": "none",
+        "artifact_types": [
+          "none"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "OUT",
+        "key": "state_1",
+        "label": "State 1",
+        "multi_artifact": false,
+        "port_type": "state",
+        "post_tool_contract": null,
+        "request_data_schema": null,
+        "response_data_schema": null,
+        "tool_call": false
+      },
+      {
+        "allowed_states": null,
+        "artifact_input_schema": null,
+        "artifact_output_schema": null,
+        "artifact_type_constraint": null,
+        "artifact_type_input": "none",
+        "artifact_type_output": "none",
+        "artifact_types": [
+          "none"
+        ],
+        "base_schema": null,
+        "contract": {},
+        "direction": "OUT",
+        "key": "state_2",
+        "label": "State 2",
+        "multi_artifact": false,
+        "port_type": "state",
+        "post_tool_contract": null,
+        "request_data_schema": null,
+        "response_data_schema": null,
+        "tool_call": false
+      }
+    ],
+    "fsm_states": [],
+    "is_template_clone": false,
+    "template_source_id": null,
+    "is_prebuilt_reference": false,
+    "prebuilt_asset_id": null
+  }
+}

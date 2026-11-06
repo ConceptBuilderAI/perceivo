@@ -1,0 +1,447 @@
+{
+  "modes": [
+    "pass_through",
+    "respond"
+  ],
+  "allowed_modes": {
+    "START": [
+      "pass_through"
+    ],
+    "END": [
+      "pass_through"
+    ],
+    "AGENT": [
+      "pass_through",
+      "respond"
+    ],
+    "FSM": [
+      "pass_through",
+      "respond"
+    ],
+    "ADAPTER": [
+      "pass_through"
+    ],
+    "ORCHESTRATION": [
+      "pass_through",
+      "respond"
+    ],
+    "TOOL": [
+      "pass_through",
+      "respond"
+    ],
+    "POLICY": [
+      "respond"
+    ],
+    "REVIEW": [
+      "respond"
+    ]
+  },
+  "default_mode": {
+    "START": "pass_through",
+    "END": "pass_through",
+    "AGENT": "respond",
+    "FSM": "respond",
+    "ADAPTER": "pass_through",
+    "ORCHESTRATION": "respond",
+    "TOOL": "respond",
+    "POLICY": "respond",
+    "REVIEW": "respond"
+  },
+  "port_budgets": {
+    "AGENT": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "state": [
+        0,
+        0
+      ],
+      "tool": [
+        0,
+        50
+      ],
+      "policy": [
+        0,
+        0
+      ],
+      "review": [
+        0,
+        1
+      ]
+    },
+    "FSM": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "state": [
+        0,
+        50
+      ],
+      "tool": [
+        0,
+        0
+      ],
+      "policy": [
+        1,
+        1
+      ],
+      "review": [
+        0,
+        0
+      ]
+    },
+    "ADAPTER": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "state": [
+        0,
+        0
+      ],
+      "tool": [
+        0,
+        0
+      ],
+      "policy": [
+        0,
+        0
+      ],
+      "review": [
+        0,
+        0
+      ]
+    },
+    "TOOL": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "state": [
+        0,
+        0
+      ],
+      "tool": [
+        0,
+        50
+      ],
+      "policy": [
+        0,
+        0
+      ],
+      "review": [
+        0,
+        0
+      ]
+    },
+    "POLICY": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "state": [
+        0,
+        0
+      ],
+      "tool": [
+        0,
+        1
+      ],
+      "agent": [
+        0,
+        1
+      ],
+      "policy": [
+        0,
+        0
+      ],
+      "review": [
+        0,
+        0
+      ],
+      "extra_max": 1
+    },
+    "START": {
+      "in": [
+        0,
+        0
+      ],
+      "out": [
+        1,
+        1
+      ],
+      "external_in": [
+        1,
+        1
+      ]
+    },
+    "END": {
+      "in": [
+        1,
+        1
+      ],
+      "out": [
+        0,
+        0
+      ],
+      "external_out": [
+        1,
+        1
+      ]
+    }
+  },
+  "messages": {
+    "VAL-PORT-MODE-001": "{node} is in Respond mode and returns to its caller. To put it on the chain, switch it to Pass-through; to call it, connect it from a TOOL/STATE port.",
+    "VAL-PORT-MODE-001.pass_through_target": "{node} is Pass-through and sits on the chain. To call it from a TOOL/STATE port, switch it to Respond.",
+    "VAL-PORT-MODE-001.fixed_pass_through": "{node} always runs Pass-through and cannot be called. Put it on the chain, and connect the TOOL/STATE port to a TOOL instead.",
+    "VAL-PORT-MODE-002": "{node} is Pass-through but not on the chain from START to END. Connect it in the chain or switch it to Respond.",
+    "VAL-PORT-MODE-002.fixed_pass_through": "{node} always runs Pass-through but is not on the chain from START to END. Connect it in the chain.",
+    "VAL-PORT-MODE-003": "{type} can only run in {mode} mode.",
+    "VAL-PORT-MODE-004": "{node} is in Respond mode but nothing calls it."
+  },
+  "zero_budget_reasons": {
+    "AGENT.out": "agents don't branch; use Pass-through mode to chain, or a 2-state FSM to cascade",
+    "ADAPTER.state": "an ADAPTER transforms; route with an FSM+POLICY"
+  },
+  "derivation_cases": [
+    {
+      "id": "linear",
+      "start_to": "a",
+      "next": {
+        "a": "b",
+        "b": "end"
+      },
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "expect": {
+        "a": "pass_through",
+        "b": "pass_through",
+        "c": "respond"
+      }
+    },
+    {
+      "id": "start_direct_end",
+      "start_to": "end",
+      "next": {},
+      "nodes": [
+        "a"
+      ],
+      "expect": {
+        "a": "respond"
+      }
+    },
+    {
+      "id": "no_start_edge",
+      "start_to": null,
+      "next": {
+        "a": "end"
+      },
+      "nodes": [
+        "a"
+      ],
+      "expect": {
+        "a": "respond"
+      }
+    },
+    {
+      "id": "cycle_stops_at_revisit",
+      "start_to": "a",
+      "next": {
+        "a": "b",
+        "b": "a"
+      },
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "expect": {
+        "a": "pass_through",
+        "b": "pass_through",
+        "c": "respond"
+      }
+    },
+    {
+      "id": "dangling_hop",
+      "start_to": "a",
+      "next": {
+        "a": "missing"
+      },
+      "nodes": [
+        "a",
+        "b"
+      ],
+      "expect": {
+        "a": "pass_through",
+        "b": "respond"
+      }
+    },
+    {
+      "id": "off_chain_target_ignored",
+      "start_to": "a",
+      "next": {
+        "a": "end",
+        "c": "b"
+      },
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "expect": {
+        "a": "pass_through",
+        "b": "respond",
+        "c": "respond"
+      }
+    },
+    {
+      "id": "explicit_mode_wins",
+      "start_to": "a",
+      "next": {
+        "a": "end"
+      },
+      "nodes": [
+        "a",
+        "b"
+      ],
+      "stored": {
+        "b": "pass_through",
+        "a": "respond"
+      },
+      "expect": {
+        "a": "respond",
+        "b": "pass_through"
+      }
+    },
+    {
+      "id": "adapter_always_pass_through",
+      "start_to": "a",
+      "next": {
+        "a": "end",
+        "x": "end"
+      },
+      "nodes": [
+        "a",
+        "x",
+        "y"
+      ],
+      "types": {
+        "x": "ADAPTER",
+        "y": "ADAPTER"
+      },
+      "expect": {
+        "a": "pass_through",
+        "x": "pass_through",
+        "y": "pass_through"
+      }
+    },
+    {
+      "id": "fixed_types",
+      "start_to": "a",
+      "next": {
+        "a": "end"
+      },
+      "nodes": [
+        "a",
+        "p",
+        "r"
+      ],
+      "types": {
+        "p": "POLICY",
+        "r": "REVIEW"
+      },
+      "expect": {
+        "a": "pass_through",
+        "p": "respond",
+        "r": "respond"
+      }
+    },
+    {
+      "id": "tool_on_chain",
+      "start_to": "t",
+      "next": {
+        "t": "end"
+      },
+      "nodes": [
+        "t"
+      ],
+      "types": {
+        "t": "TOOL"
+      },
+      "expect": {
+        "t": "pass_through"
+      }
+    },
+    {
+      "id": "self_loop",
+      "start_to": "a",
+      "next": {
+        "a": "a"
+      },
+      "nodes": [
+        "a",
+        "b"
+      ],
+      "expect": {
+        "a": "pass_through",
+        "b": "respond"
+      }
+    },
+    {
+      "id": "stored_disallowed_kept",
+      "start_to": "a",
+      "next": {
+        "a": "end"
+      },
+      "nodes": [
+        "a",
+        "p"
+      ],
+      "types": {
+        "p": "POLICY"
+      },
+      "stored": {
+        "p": "pass_through"
+      },
+      "expect": {
+        "a": "pass_through",
+        "p": "pass_through"
+      }
+    }
+  ],
+  "default_case_type": "AGENT",
+  "message_node_name": [
+    "name",
+    "config.label",
+    "id"
+  ],
+  "mode_labels": {
+    "pass_through": "Pass-through",
+    "respond": "Respond"
+  }
+}

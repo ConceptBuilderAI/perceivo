@@ -4,9 +4,9 @@ The platform deploys MCP per organization exactly as it deploys redis, milvus
 and elasticsearch, so it is reached the same way::
 
     mcp = await perceivo.cluster.mcp.connect()
-    if await mcp.is_available():
-        tools = await mcp.list_tools()
-        result = await mcp.call_tool("search_documents", {"query": "revenue"})
+
+MCP tool listing and invocation are currently unavailable: the gateway returns
+503 on list and invoke. MCP server start, stop and status still work.
 
 The MCP server is optional infrastructure. Inside a run,
 :meth:`MCPClient.is_available` answers rather than raising; the other two raise
@@ -35,12 +35,15 @@ class MCPClient:
 
         Inside a run this does not raise: it returns False if the MCP server is
         disabled, not configured, not running, or the infrastructure check fails.
+        A True result does not mean tools can be listed or called. MCP tool
+        listing and invocation are currently unavailable: the gateway returns
+        503 on list and invoke.
 
         Example:
             ```python
             mcp = await perceivo.cluster.mcp.connect()
             if await mcp.is_available():
-                tools = await mcp.list_tools()
+                perceivo.log.info("MCP server is running")
             ```
         """
         ext = _ExecutionContext.get_ext()
@@ -48,7 +51,8 @@ class MCPClient:
 
     async def list_tools(self) -> list[Any]:
         """
-        Discover available tools on the organization's MCP server.
+        MCP tool listing and invocation are currently unavailable: the gateway
+        returns 503 on list and invoke.
 
         Returns:
             List of tool metadata dicts, each with ``name``, ``description``
@@ -56,13 +60,6 @@ class MCPClient:
 
         Raises:
             RuntimeError: If MCP server is not running.
-
-        Example:
-            ```python
-            mcp = await perceivo.cluster.mcp.connect()
-            for tool in await mcp.list_tools():
-                perceivo.log.info("Available tool", name=tool["name"])
-            ```
         """
         ext = _ExecutionContext.get_ext()
         mcp_client = await ext.get_mcp_client()
@@ -74,7 +71,8 @@ class MCPClient:
         arguments: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
-        Call an MCP tool and return the result.
+        MCP tool listing and invocation are currently unavailable: the gateway
+        returns 503 on list and invoke.
 
         Args:
             tool_name: Name of the tool to invoke (from :meth:`list_tools`).
@@ -85,16 +83,6 @@ class MCPClient:
 
         Raises:
             RuntimeError: If MCP server is not running.
-
-        Example:
-            ```python
-            mcp = await perceivo.cluster.mcp.connect()
-            result = await mcp.call_tool(
-                "search_documents",
-                arguments={"query": "quarterly revenue", "limit": 5},
-            )
-            documents = result.get("results", [])
-            ```
         """
         ext = _ExecutionContext.get_ext()
         mcp_client = await ext.get_mcp_client()
@@ -106,7 +94,9 @@ async def get_mcp() -> MCPClient:
     Get the tool client for the organization's MCP server.
 
     Returns an :class:`MCPClient` whether or not the server is running; ask
-    :meth:`MCPClient.is_available` before relying on it.
+    :meth:`MCPClient.is_available` before relying on it. MCP tool listing and
+    invocation are currently unavailable: the gateway returns 503 on list and
+    invoke. MCP server start, stop and status still work.
 
     Example:
         ```python

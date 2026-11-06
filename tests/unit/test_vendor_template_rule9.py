@@ -39,3 +39,30 @@ def test_the_vendored_error_handler_carries_no_platform_source_path() -> None:
     text = (vendor.LIBRARY / entry["file"]).read_text(encoding="utf-8")
     assert vendor.rule9_hits(json.loads(text)) == 0
     assert "app/" not in text
+
+
+def test_the_guard_accepts_one_clause() -> None:
+    vendor.check_rule9("eh.json", {"nodes": [{"script": CITED}]}, "error-handler")
+
+
+def test_the_guard_accepts_a_source_already_in_the_rule_9_form() -> None:
+    # The platform applies rule 9 itself: no clause, and rule 9 is the identity.
+    bundle = {"nodes": [{"script": STRIPPED}]}
+    vendor.check_rule9("eh.json", bundle, "error-handler")
+    assert vendor.rewrite_bundle(bundle, "error-handler") == vendor.rewrite_bundle(
+        bundle, "error-handler", tuple(r for r in vendor.RULES if r != 9)
+    )
+
+
+def test_the_guard_refuses_a_clause_another_rule_would_produce() -> None:
+    # Zero clauses before the rewrite, but rule 8 turns a repository name into
+    # one: rule 9 is not the identity, so zero is not the rule-9 form.
+    raw = '# raises\n# (perceivo-widget-service, app/x/y.py:\n# "no edge"), so\n'
+    assert vendor.rule9_hits({"s": raw}) == 0
+    with pytest.raises(SystemExit, match="not already in the rule-9 form"):
+        vendor.check_rule9("eh.json", {"s": raw}, "error-handler")
+
+
+def test_the_guard_refuses_two_clauses() -> None:
+    with pytest.raises(SystemExit, match="occurs 2 times"):
+        vendor.check_rule9("eh.json", {"nodes": [{"script": CITED}] * 2}, "error-handler")

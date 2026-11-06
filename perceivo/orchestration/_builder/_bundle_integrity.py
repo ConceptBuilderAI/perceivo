@@ -45,9 +45,26 @@ def reject_empty_component_scripts(
         and ref not in nested
         and ref not in referenced_components
         and not str(component.get("script") or "").strip()
+        # A REVIEW has no script; it is written as its manifest.
+        and not is_review_component(component)
     ]
     if offenders:
         raise ValueError(_empty_script_message(data, offenders))
+
+
+def is_review_component(component: Mapping[str, Any]) -> bool:
+    """Whether a bundle component is a REVIEW, by its manifest's type, else its category."""
+    import yaml
+
+    from perceivo._bundle._review_bundle import is_review_manifest
+
+    try:
+        manifest = yaml.safe_load(str(component.get("manifest_yaml") or "")) or {}
+    except yaml.YAMLError:
+        manifest = {}
+    if isinstance(manifest, dict) and (manifest.get("extension_type") or manifest.get("category")):
+        return is_review_manifest(manifest)
+    return str(component.get("category") or "").strip().upper() == "REVIEW"
 
 
 class BundleFidelityError(ValueError):
@@ -293,30 +310,30 @@ def collect_additional_packages(data: dict[str, Any]) -> list[str]:
     for component in (data.get("components") or {}).values():
         if isinstance(component, dict):
             found.update(_package_names(component.get("additional_packages")))
-            found.update(_manifest_yaml_packages(component.get("manifest_yaml")))
+            found.update(_package_names(_manifest_packages(component.get("manifest_yaml"))))
     for child in (data.get("orchestrations") or {}).values():
         if isinstance(child, dict):
             found.update(collect_additional_packages(child))
     return sorted(found)
 
 
-def _manifest_yaml_packages(raw: Any) -> list[str]:
-    """Return the ``additional_packages`` declared inside a component's manifest text.
+def _manifest_packages(manifest: Any) -> Any:
+    """Read ``additional_packages`` from a component's manifest (a YAML string or a dict).
 
-    An unparseable or non-mapping manifest contributes nothing here; manifest
-    validity is reported by the validator, not by the package union.
+    A component can declare its packages in its manifest rather than on the
+    component record. Both are the component's declaration, so both count. An
+    unparseable manifest declares nothing here; the validator reports it.
     """
-    if not isinstance(raw, str) or not raw.strip():
-        return []
-    import yaml
+    if isinstance(manifest, str):
+        try:
+            import yaml
 
-    try:
-        parsed = yaml.safe_load(raw)
-    except yaml.YAMLError:
-        return []
-    if not isinstance(parsed, Mapping):
-        return []
-    return _package_names(parsed.get("additional_packages"))
+            manifest = yaml.safe_load(manifest)
+        except Exception:
+            return None
+    if isinstance(manifest, dict):
+        return manifest.get("additional_packages")
+    return None
 
 
 def _package_names(raw: Any) -> list[str]:

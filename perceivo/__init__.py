@@ -13,7 +13,7 @@ primitives are under ``perceivo.primitives``::
     @perceivo.agent
     async def my_agent(input: AgentInput) -> AgentOutput:
         perceivo.log.info("processing", rows=100)
-        return AgentOutput(artifact=Artifact(type="text", data="done"))
+        return AgentOutput(artifact=Artifact(type="text", data="done"), conversation_log="")
 
 The root holds planes, eight decorators and ``__version__``, nothing else.
 The decorators ``start``, ``end``, ``agent``, ``tool``, ``fsm``, ``policy``,

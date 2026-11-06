@@ -11,7 +11,6 @@ from pathlib import Path
 
 import click
 import pytest
-import yaml
 from click.testing import CliRunner
 
 from perceivo._bundle.component import BundleConfigError, component_to_bundle
@@ -29,11 +28,15 @@ from perceivo.primitives import ToolInput, ToolOutput
 
 @perceivo.tool
 async def shield(input: ToolInput) -> ToolOutput:
-    return ToolOutput(response_data={})
+    return ToolOutput(artifact=None, response_data={})
 """
 
 HEAD = "name: Shield\nextension_type: tool\n"
-PORTS = "input_ports:\n- port_name: input\n  port_type: in\n"
+#: The platform refuses a port that does not say what artifact it carries.
+PORTS = (
+    "input_ports:\n- port_name: input\n  port_type: in\n"
+    "  artifact_type_input: none\n  artifact_type_output: none\n"
+)
 
 SHAPES = {
     "valid": HEAD + PORTS,
@@ -238,28 +241,25 @@ def _checks(script: Path):
     return validate_component(script).checks
 
 
-#: The AGENT's ports, declared in full by the graph so nothing else refuses it.
+#: The Pass-through AGENT's single in port, declared in full by the graph so
+#: nothing else refuses it: what it accepts, what it hands on, and its answer.
 _IN = {
     "request_data_schema": {"q": "string - The question."},
     "response_data_passthrough": "request_data",
+    "response_data_schema": {"a": "string - The answer."},
     "artifact_type_input": "none",
     "artifact_type_output": "json",
 }
-_OUT = {"response_data_schema": {"a": "string - The answer."}}
 
 
 def _declared(tmp_path: Path, declared: str) -> Path:
+    # An AGENT continues the mainflow by its phantom hop (config), and its
+    # response_data is declared on its in port: a declared out port never
+    # carries the mainflow.
     if declared == "pinned":
-        pinned = [
-            {"key": "input", "direction": "IN", "port_type": "in", **_IN},
-            {"key": "output", "direction": "OUT", "port_type": "out", **_OUT},
-        ]
-        return _project(tmp_path, out_hop=True, pinned=pinned)
-    project = _project(tmp_path, out_hop=True, in_row=_IN)
-    graph = yaml.safe_load((project / "orchestration.yaml").read_text(encoding="utf-8"))
-    next(row for row in graph["ports"] if row["id"] == "agent.output").update(_OUT)
-    (project / "orchestration.yaml").write_text(yaml.safe_dump(graph), encoding="utf-8")
-    return project
+        pinned = [{"key": "input", "direction": "IN", "port_type": "in", **_IN}]
+        return _project(tmp_path, out_hop=False, pinned=pinned)
+    return _project(tmp_path, out_hop=False, in_row=_IN)
 
 
 @pytest.mark.parametrize("declared", ["rows", "pinned"])

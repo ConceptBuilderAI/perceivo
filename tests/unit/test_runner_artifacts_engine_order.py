@@ -8,6 +8,7 @@ import yaml
 from perceivo.runner import run_orchestration
 
 from .test_runner_artifacts_forwarded import (
+    _AGENT_LOG,
     _ARTIFACT_READER,
     _END,
     _PRODUCER,
@@ -27,7 +28,7 @@ class C:
         seen = await perceivo.flow.invoke("p", {}, None, {"main": Artifact(type="text", data="X")})
         data = dict(inp.request_data or {})
         data["invoked_artifact"] = seen["artifact_saw"]
-        return AgentOutput(artifact=inp.artifact, response_data=data)
+        return AgentOutput(artifact=inp.artifact, response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -38,7 +39,7 @@ async def test_an_invoked_node_is_given_the_main_of_the_artifacts_it_is_passed(t
         [
             ("s", "START", _START),
             # Leaves the run holding doc_a and doc_b, and no "main".
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("call", "AGENT", _MAIN_ONLY_CALLER),
             ("t", "TOOL", _ARTIFACT_READER),
             ("e", "END", _END),
@@ -95,7 +96,7 @@ async def test_a_review_node_without_a_script_passes_the_runs_artifacts_on(tmp_p
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("review", "REVIEW", ""),
             ("read", "TOOL", _READER.format(output="ToolOutput", key="read_saw", extra="")),
             ("e", "END", _END),
@@ -105,7 +106,12 @@ async def test_a_review_node_without_a_script_passes_the_runs_artifacts_on(tmp_p
     for node in graph["nodes"]:
         if node["id"] == "review":
             del node["script"]
+            node["manifest"] = "review.yaml"
     (root / "orchestration.yaml").write_text(yaml.safe_dump(graph), encoding=UTF8)
     (root / "review.py").unlink()
+    (root / "review.yaml").write_text(
+        "name: review\nextension_type: REVIEW\nsurvey_mode: static\nreview_mode: stop\n",
+        encoding=UTF8,
+    )
     data = await _run(root)
     assert data["read_saw"] == ["doc_a", "doc_b"]

@@ -1,10 +1,12 @@
-"""Coverage-focused unit tests for the validator's contract, manifest and
-security checks.
+"""Coverage-focused unit tests for the validator's contract checks and
+the manifest reader.
 
 Targets:
 - perceivo.validator._contracts
 - perceivo.validator._manifest -- ``parse_manifest`` only
-- perceivo.validator._security
+
+Script security checks are the platform's own (vendored); their parity with the
+platform is held by ``tests/platform_parity``.
 
 These validators are pure: they take dicts / source strings / ASTs and return
 lists of error strings or ValidationReport / ValidationCheck objects.
@@ -16,7 +18,6 @@ which keeps each file under the 500-line cap.
 
 from __future__ import annotations
 
-import ast
 import inspect
 import textwrap
 
@@ -26,11 +27,6 @@ from perceivo.validator._contracts import (
     validate_port_contract_match,
 )
 from perceivo.validator._manifest import parse_manifest
-from perceivo.validator._security import (
-    _get_call_name,
-    _is_blocked_module,
-    run_security_checks,
-)
 
 # ===========================================================================
 # contracts.validate_port_contract_match
@@ -345,89 +341,3 @@ def test_parse_manifest_port_without_base_schema_ok():
     parsed, checks = parse_manifest(manifest, "AGENT")
     assert parsed is not None
     assert not any(c.id.startswith("MAN-SCHEMA") for c in checks)
-
-
-# ===========================================================================
-# security — remaining branches
-# ===========================================================================
-
-
-def test_security_blocked_root_import_subprocess():
-    checks = run_security_checks(ast.parse("import subprocess\n"))
-    assert any(c.title == "Blocked import" and c.severity == "error" for c in checks)
-
-
-def test_security_blocked_app_import_from_root():
-    checks = run_security_checks(ast.parse("from app.routes import x\n"))
-    assert any(c.title == "Blocked import" and c.severity == "error" for c in checks)
-
-
-def test_security_redis_import_warning():
-    checks = run_security_checks(ast.parse("import redis\n"))
-    redis = [c for c in checks if c.id.startswith("SEC-REDIS")]
-    assert redis
-    assert all(c.severity == "warning" for c in redis)
-
-
-def test_security_blocked_eval_call():
-    checks = run_security_checks(ast.parse("y = eval('1+1')\n"))
-    assert any(c.id.startswith("SEC-CALL") and "eval" in c.message for c in checks)
-
-
-def test_security_blocked_process_call():
-    checks = run_security_checks(ast.parse("import subprocess\nsubprocess.run(['ls'])\n"))
-    assert any(c.id.startswith("SEC-PROCESS") for c in checks)
-
-
-def test_security_external_url_warning():
-    checks = run_security_checks(ast.parse('U = "https://example.com/x"\n'))
-    urls = [c for c in checks if c.id.startswith("SEC-URL")]
-    assert urls
-    assert all(c.severity == "warning" for c in urls)
-
-
-def test_security_import_from_blocked_module_not_root():
-    # importlib.util: root "importlib" is not a blocked import root, but the
-    # full module is a blocked module.
-    checks = run_security_checks(ast.parse("from importlib.util import spec_from_file_location\n"))
-    assert any(c.title == "Blocked module" for c in checks)
-
-
-def test_security_import_blocked_module_alias():
-    checks = run_security_checks(ast.parse("import importlib.machinery\n"))
-    assert any(c.title == "Blocked module" for c in checks)
-
-
-def test_security_import_from_without_module_ignored():
-    # `from . import x` has module=None -> the ImportFrom branch is skipped.
-    checks = run_security_checks(ast.parse("from . import something\n"))
-    assert checks == []
-
-
-def test_is_blocked_module_exact_and_root():
-    assert _is_blocked_module("subprocess") is True
-    assert _is_blocked_module("importlib.util") is True
-    assert _is_blocked_module("subprocess.something") is True
-    assert _is_blocked_module("json") is False
-
-
-def test_get_call_name_plain_name():
-    call = ast.parse("foo()").body[0].value
-    assert _get_call_name(call) == "foo"
-
-
-def test_get_call_name_dotted_attribute():
-    call = ast.parse("os.path.join()").body[0].value
-    assert _get_call_name(call) == "os.path.join"
-
-
-def test_get_call_name_attribute_on_non_name_base():
-    # arr[0].method() -> base of the attribute is a Subscript, not a Name.
-    call = ast.parse("arr[0].method()").body[0].value
-    assert _get_call_name(call) == "method"
-
-
-def test_get_call_name_non_name_non_attribute_func():
-    # A call whose func is itself a Call -> neither Name nor Attribute.
-    call = ast.parse("factory()()").body[0].value
-    assert _get_call_name(call) == ""

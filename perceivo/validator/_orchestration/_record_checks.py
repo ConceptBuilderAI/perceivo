@@ -26,12 +26,18 @@ def component_record_checks(project_dir: str, loaded: dict[str, Any]) -> list[Va
     """
     from perceivo._internal.paths import resolve_within_project
 
-    # The loader builds one component per node that names a script, in node order.
-    scripted = [n for n in loaded.get("nodes") or [] if isinstance(n, dict) and n.get("script")]
+    from ._loader import node_builds_component
+
+    # The loader builds one component per node that names a script (or, for a
+    # script-less REVIEW, its manifest), in node order.
+    built = [n for n in loaded.get("nodes") or [] if node_builds_component(n)]
     checks: list[ValidationCheck] = []
-    for node, comp in zip(scripted, loaded.get("components", []), strict=True):
-        # Export bundles an ORCHESTRATION node's project, never its script.
+    for node, comp in zip(built, loaded.get("components", []), strict=True):
+        # Export bundles an ORCHESTRATION node's project, never its script; a
+        # script-less REVIEW has no record beside a script to refuse.
         if str(node.get("component_type") or "").upper() == "ORCHESTRATION":
+            continue
+        if not node.get("script"):
             continue
         script = resolve_within_project(
             project_dir, node["script"], field="script", node_id=node.get("id") or node.get("name")

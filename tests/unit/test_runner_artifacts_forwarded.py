@@ -33,13 +33,16 @@ class C:
 ENTRY_CLASS = "C"
 """
 
+# An AGENT passes conversation_log on every return (rule 9).
+_AGENT_LOG = ', conversation_log=""'
+
 # Emits two named artifacts, as a Files directory read does.
 _PRODUCER = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import Artifact, {output}
         docs = {{n: Artifact(type="text", data=n) for n in ("doc_a", "doc_b")}}
-        return {output}(artifact=docs["doc_a"], response_data={{}}, artifacts=docs)
+        return {output}(artifact=docs["doc_a"], response_data={{}}, artifacts=docs{log})
 ENTRY_CLASS = "C"
 """
 
@@ -69,7 +72,7 @@ class C:
         data = dict(inp.request_data or {})
         data["given"] = given["seen"]
         data["bare"] = bare["seen"]
-        return AgentOutput(artifact=inp.artifact, response_data=data)
+        return AgentOutput(artifact=inp.artifact, response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -83,7 +86,7 @@ class C:
         out = await perceivo.flow.invoke_parallel(["p"], {})
         data = dict(inp.request_data or {})
         data["parallel"] = out["p"]["response_data"]["seen"]
-        return AgentOutput(artifact=inp.artifact, response_data=data)
+        return AgentOutput(artifact=inp.artifact, response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -93,7 +96,7 @@ class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput, Artifact
         docs = {n: Artifact(type="text", data=n) for n in ("main", "doc_a")}
-        return AgentOutput(artifact=docs["main"], response_data={}, artifacts=docs)
+        return AgentOutput(artifact=docs["main"], response_data={}, artifacts=docs, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -110,7 +113,7 @@ class C:
         seen = await perceivo.flow.invoke("p", {}, None)
         data = dict(inp.request_data or {})
         data["invoked_saw"] = seen["seen"]
-        return AgentOutput(artifact=inp.artifact, response_data=data)
+        return AgentOutput(artifact=inp.artifact, response_data=data, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -119,7 +122,7 @@ _RETURNS = """
 class C:
     async def run(self, inp):
         from perceivo.primitives import AgentOutput
-        return AgentOutput(response_data=dict(inp.request_data or {{}}), {returns})
+        return AgentOutput(response_data=dict(inp.request_data or {{}}), {returns}, conversation_log="")
 ENTRY_CLASS = "C"
 """
 
@@ -139,6 +142,9 @@ ENTRY_CLASS = "C"
 """
 
 
+_REVIEW_MANIFEST = "name: {name}\nextension_type: REVIEW\nsurvey_mode: static\nreview_mode: stop\n"
+
+
 def _write(root: Path, nodes: list[tuple[str, str, str]], invokes=()) -> Path:
     """``nodes`` is the mainflow, as (id, component type, script); ``invokes``
     is (caller id, target id) pairs wired through a tool port named ``p``."""
@@ -146,6 +152,8 @@ def _write(root: Path, nodes: list[tuple[str, str, str]], invokes=()) -> Path:
     graph: dict = {"nodes": [], "ports": [], "edges": []}
     for node_id, ctype, script in nodes:
         (root / f"{node_id}.py").write_text(script, encoding=UTF8)
+        if ctype == "REVIEW":
+            (root / f"{node_id}.yaml").write_text(_REVIEW_MANIFEST.format(name=node_id), UTF8)
         graph["nodes"].append(
             {"id": node_id, "name": node_id, "component_type": ctype, "script": f"{node_id}.py"}
         )
@@ -182,7 +190,7 @@ async def _run(root: Path) -> dict:
 @pytest.mark.parametrize(
     ("reader", "reader_output", "extra"),
     [
-        ("AGENT", "AgentOutput", ""),
+        ("AGENT", "AgentOutput", _AGENT_LOG),
         ("TOOL", "ToolOutput", ""),
         ("FSM", "FsmOutput", ""),
         ("POLICY", "PolicyOutput", ', next_state="done"'),
@@ -196,7 +204,11 @@ async def test_both_upstream_artifacts_reach_the_downstream_input(
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", producer, _PRODUCER.format(output=output)),
+            (
+                "make",
+                producer,
+                _PRODUCER.format(output=output, log=_AGENT_LOG if output == "AgentOutput" else ""),
+            ),
             ("read", reader, _READER.format(output=reader_output, key="read_saw", extra=extra)),
             ("e", "END", _END),
         ],
@@ -212,7 +224,7 @@ async def test_a_component_changing_its_input_artifacts_leaves_the_runs_unchange
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("call", "AGENT", _MUTATING_CALLER),
             ("t", "TOOL", _TARGET),
             ("e", "END", _END),
@@ -228,7 +240,7 @@ async def test_an_invoked_node_gets_the_callers_artifacts_or_else_the_runs(tmp_p
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("call", "AGENT", _CALLER),
             ("t", "TOOL", _TARGET),
             ("e", "END", _END),
@@ -274,7 +286,7 @@ async def test_a_nodes_result_replaces_the_runs_artifacts(tmp_path, returns, dow
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("drop", "AGENT", _RETURNS.format(returns=returns)),
             ("read", "TOOL", _READER.format(output="ToolOutput", key="read_saw", extra="")),
             ("e", "END", _END),
@@ -289,7 +301,7 @@ async def test_a_review_node_leaves_the_runs_artifacts_as_they_were(tmp_path):
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("review", "REVIEW", _REVIEW),
             ("read", "TOOL", _READER.format(output="ToolOutput", key="read_saw", extra="")),
             ("e", "END", _END),
@@ -304,7 +316,7 @@ async def test_the_runs_artifacts_are_what_end_leaves(tmp_path):
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("e", "END", _END),
         ],
     )
@@ -331,7 +343,7 @@ async def test_a_node_returning_no_artifact_clears_the_one_carried_on(tmp_path):
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("drop", "AGENT", _RETURNS.format(returns="artifact=None")),
             ("read", "TOOL", _ARTIFACT_READER),
             ("e", "END", _END),
@@ -356,7 +368,7 @@ async def test_a_review_node_passes_on_the_artifact_it_was_given(tmp_path):
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("review", "REVIEW", _REVIEW_REPLACING),
             ("read", "TOOL", _ARTIFACT_READER),
             ("e", "END", _END),
@@ -374,7 +386,7 @@ async def test_a_component_kind_node_passes_the_runs_artifacts_through(tmp_path)
         tmp_path / "p",
         [
             ("s", "START", _START),
-            ("make", "AGENT", _PRODUCER.format(output="AgentOutput")),
+            ("make", "AGENT", _PRODUCER.format(output="AgentOutput", log=_AGENT_LOG)),
             ("feat", "FEATURE", FEATURE),
             ("e", "END", _END),
         ],
@@ -409,7 +421,10 @@ async def test_a_run_without_an_input_artifact_gives_start_none(tmp_path):
 
 async def test_a_component_run_alone_without_an_artifact_is_given_none(tmp_path):
     script = tmp_path / "read.py"
-    script.write_text(_ARTIFACT_READER.replace("ToolOutput", "AgentOutput"), encoding=UTF8)
+    agent_reader = _ARTIFACT_READER.replace("ToolOutput", "AgentOutput").replace(
+        "response_data=data)", "response_data=data" + _AGENT_LOG + ")"
+    )
+    script.write_text(agent_reader, encoding=UTF8)
     result = await run_component(str(script), component_type="AGENT")
     assert result.success, result.error
     # A real run hands the component None, so a run of it alone does too.

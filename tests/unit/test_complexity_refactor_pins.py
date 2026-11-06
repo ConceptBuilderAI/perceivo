@@ -14,14 +14,13 @@ import pytest
 import yaml
 
 from perceivo import secrets
-from perceivo._bundle.component import parse_manifest_ports
+from perceivo._bundle.component import BundleConfigError, parse_manifest_ports
 from perceivo._bundle.orchestration import orchestration_to_bundle
 from perceivo.config import load
 from perceivo.local.context import LocalExtensionManager
 from perceivo.primitives import Artifact, ArtifactType
 from perceivo.runner.executor import _OrchestrationExecutor
 from perceivo.runner.types import CompileResult, NodeShell
-from perceivo.validator._orchestration._edges import mainflow_continuation_findings
 from perceivo.validator._orchestration._ports import (
     _unwired_exempt_nodes,
     _validate_all_ports_connected,
@@ -135,8 +134,14 @@ def test_orchestration_to_bundle_without_yaml_raises(tmp_path):
         orchestration_to_bundle(tmp_path)
 
 
-def test_orchestration_to_bundle_drops_edges_to_unknown_and_converted_ports(tmp_path):
-    project = _write_project(
+def _agent_pair(tmp_path, ghost: bool):
+    edges = [
+        {"source_port_id": "a_out", "target_port_id": "b_in", "kind": "INVOKE"},
+        {"source_port_id": "b_tool", "target_port_id": "a_out", "kind": "INVOKE"},
+    ]
+    if ghost:
+        edges.insert(0, {"source_port_id": "a_out", "target_port_id": "ghost", "kind": "INVOKE"})
+    return _write_project(
         tmp_path / "proj",
         {
             "name": "pins",
@@ -149,19 +154,27 @@ def test_orchestration_to_bundle_drops_edges_to_unknown_and_converted_ports(tmp_
                 {"id": "b_in", "node_id": "b", "key": "in", "port_type": "in"},
                 {"id": "b_tool", "node_id": "b", "key": "tool", "port_type": "tool"},
             ],
-            "edges": [
-                {"source_port_id": "a_out", "target_port_id": "ghost"},
-                {"source_port_id": "a_out", "target_port_id": "b_in"},
-                {"source_port_id": "b_tool", "target_port_id": "ghost", "kind": "INVOKE"},
-                {"source_port_id": "b_tool", "target_port_id": "a_out", "kind": "INVOKE"},
-            ],
+            "edges": edges,
         },
     )
-    bundle = orchestration_to_bundle(project)
-    assert [p["component_port_key"] for p in bundle["ports"]] == ["in", "tool"]
-    assert bundle["edges"] == []
+
+
+def test_orchestration_to_bundle_raises_on_an_edge_to_an_unknown_port(tmp_path):
+    with pytest.raises(BundleConfigError, match="ORCH-EDGE-PORT"):
+        orchestration_to_bundle(_agent_pair(tmp_path, ghost=True))
+
+
+def test_orchestration_to_bundle_keeps_a_declared_agent_out_port(tmp_path):
+    bundle = orchestration_to_bundle(_agent_pair(tmp_path, ghost=False))
+    # A declared AGENT out port is kept: it is for stacked reasoning and is never
+    # translated into config.
+    assert [p["component_port_key"] for p in bundle["ports"]] == ["out", "in", "tool"]
+    assert bundle["edges"] == [
+        {"source_port_index": 0, "target_port_index": 1, "edge_kind": "INVOKE"},
+        {"source_port_index": 2, "target_port_index": 0, "edge_kind": "INVOKE"},
+    ]
     configs = {n["local_id"]: n["config"] for n in bundle["nodes"]}
-    assert configs == {"a": {"mainflow_target_node_ref": "b"}, "b": None}
+    assert configs == {"a": None, "b": None}  # nothing translated into config
     assert bundle["components"] == {}
     assert "orchestrations" not in bundle
 
@@ -363,65 +376,6 @@ def test_all_ports_connected_exempts_hidden_and_combo_tool_in_ports():
         ("ORCH-UNWIRED-002", "c_in"),
         ("ORCH-UNWIRED-003", "p_tool_in"),
     ]
-
-
-# ---------------------------------------------------------------------------
-# perceivo.validator._orchestration._edges.mainflow_continuation_findings
-# ---------------------------------------------------------------------------
-
-
-def test_mainflow_continuation_findings_flags_only_incapable_types():
-    types = {
-        "tool_cfg": "TOOL",
-        "tool_port": "TOOL",
-        "tool_invoke": "TOOL",
-        "agent": "AGENT",
-        "anon": "",
-        "odd": "WEIRD",
-    }
-    nodes = [
-        {"id": "tool_cfg", "config": {"mainflow_target_node_ref": "agent"}},
-        {"id": "agent", "config": {"mainflow_target_node_id": "x"}},
-        {"id": "anon", "config": {"mainflow_target_node_ref": "agent"}},
-        {"id": "tool_port"},
-        {"id": "tool_invoke"},
-    ]
-    ports = [
-        {"id": "tp_out", "node_id": "tool_port", "port_type": "out", "name": "next"},
-        {
-            "id": "tp_virtual",
-            "node_id": "tool_port",
-            "port_type": "out",
-            "virtual": True,
-            "name": "ghost",
-        },
-        {"id": "tp_in", "node_id": "tool_port", "port_type": "in", "name": "entry"},
-        {"id": "tc_out", "node_id": "tool_cfg", "port_type": "out", "name": "dup"},
-        {"id": "ti_out", "node_id": "tool_invoke", "port_type": "out", "name": "call"},
-        {"id": "odd_out", "node_id": "odd", "port_type": "out", "name": "onward"},
-    ]
-    # Skipped edges come first: a skip that stopped skipping would claim the
-    # node's continuation before the real out-port edge could.
-    edges = [
-        {"source_port_id": "tp_virtual", "target_port_id": "x"},
-        {"source_port_id": "tp_in", "target_port_id": "x"},
-        {"source_port_id": "missing", "target_port_id": "x"},
-        {"source_port_id": "ti_out", "target_port_id": "x", "kind": "INVOKE"},
-        {"source_port_id": "tp_out", "target_port_id": "x"},
-        {"source_port_id": "tc_out", "target_port_id": "x"},
-        # A non-AGENT/TOOL out port on the mainflow is not the converted spelling.
-        {"source_port_id": "odd_out", "target_port_id": "x"},
-    ]
-    findings = mainflow_continuation_findings(nodes, ports, edges, lambda n: types.get(n, ""))
-    assert [f[0] for f in findings] == ["ORCH-MFCONT", "ORCH-MFCONT"]
-    assert (
-        "Node 'tool_cfg' declares a mainflow continuation (via config.mainflow_target_node_ref)"
-        in findings[0][2]
-    )
-    assert (
-        "Node 'tool_port' declares a mainflow continuation (via its declared 'next' out port)"
-        in findings[1][2]
-    )
 
 
 # ---------------------------------------------------------------------------

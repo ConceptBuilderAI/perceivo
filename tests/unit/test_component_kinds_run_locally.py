@@ -5,8 +5,9 @@ Components created in code must run locally: every new primitive (``Review``) an
 each kind is written as a real script, loaded the way ``perceivo run
 component`` loads it, and driven through ``runner.run_component``.
 
-``Review`` keeps today's local behaviour -- the runner auto-approves -- until
-the review lifecycle in plan section 2.3 replaces it.
+``Review`` runs through the review lifecycle: the platform never
+executes a REVIEW script (Ruling 10), so the runner answers the review instead --
+here with the auto responder, since no answers file or terminal is given.
 """
 
 from __future__ import annotations
@@ -51,12 +52,19 @@ async def approve(input: ReviewInput) -> ReviewOutput:
 
 @pytest.mark.parametrize("body", [REVIEW_CLASS, REVIEW_DECORATOR], ids=["class", "decorator"])
 async def test_a_review_component_runs_locally_and_is_auto_approved(tmp_path, body):
-    result = await run_component(_script(tmp_path, "review", body), component_type="REVIEW")
+    manifest = tmp_path / "review.yaml"
+    manifest.write_text(
+        "name: review\nextension_type: REVIEW\nsurvey_mode: static\nreview_mode: stop\n", "utf-8"
+    )
+    result = await run_component(
+        _script(tmp_path, "review", body), component_type="REVIEW", manifest_path=str(manifest)
+    )
     assert result.success, result.error
-    # The component ran, and today's local decision payload rides over it.
-    assert result.response_data["seen"] is True
-    assert result.response_data["approved"] is True
-    assert result.response_data["rating"] == 5
+    assert result.status == "completed"
+    # The script is not executed; the review is, and the auto responder answers it.
+    assert "seen" not in result.response_data
+    assert [(r["status"], r["responder"]) for r in result.reviews] == [("completed", "auto")]
+    assert result.reviews[0]["reviewer"]["assignee_user_sub"] == "the local user"
 
 
 # --- intelligence components --------------------------------------------------

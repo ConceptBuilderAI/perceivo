@@ -36,6 +36,8 @@ def render_default_manifest(name: str, component_type: str, ports: list[dict[str
     """Render a minimal manifest YAML for a function-defined node."""
     port_entries: list[dict[str, Any]] = []
     for p in ports:
+        if p.get("virtual"):  # the phantom out port is not a component port
+            continue
         if p["port_type"] in _IN_PORT_TYPES:
             direction = "in"
         elif p["port_type"] in _OUT_PORT_TYPES:

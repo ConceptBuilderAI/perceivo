@@ -40,16 +40,16 @@ def _error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {_TRAILING_PATH.sub('', message)}"
 
 
-def _import_sdk_module(name: str) -> tuple[Optional[types.ModuleType], Optional[str]]:
+def _import_sdk_module(name: str) -> types.ModuleType | str:
     """Import an SDK module.
 
     Returns:
-        ``(module, None)`` on success, otherwise ``(None, exception text)``.
+        The module on success, otherwise the exception text.
     """
     try:
-        return importlib.import_module(name), None
+        return importlib.import_module(name)
     except Exception as exc:  # an SDK import failure is reported, never raised
-        return None, _error_text(exc)
+        return _error_text(exc)
 
 
 def _resolve_attr(obj: object, attr: str) -> tuple[object, Optional[str]]:
@@ -63,9 +63,9 @@ def _resolve_attr(obj: object, attr: str) -> tuple[object, Optional[str]]:
     except Exception as exc:  # a lazy SDK attribute may raise ImportError too
         error = _error_text(exc)
     if isinstance(obj, types.ModuleType) and _is_sdk_module(obj.__name__):
-        module, _ = _import_sdk_module(f"{obj.__name__}.{attr}")
-        if module is not None:
-            return module, None
+        imported = _import_sdk_module(f"{obj.__name__}.{attr}")
+        if isinstance(imported, types.ModuleType):
+            return imported, None
     return None, error
 
 
@@ -96,7 +96,9 @@ def _suppresses_absence(item: ast.withitem) -> bool:
     )
 
 
-def _guards_body(node: ast.AST) -> TypeGuard[ast.Try | ast.With | ast.AsyncWith]:
+def _guards_body(
+    node: ast.AST,
+) -> TypeGuard[ast.Try | ast.TryStar | ast.With | ast.AsyncWith]:
     """Return whether ``node`` is a ``try`` or ``with`` whose body may lack a name."""
     if isinstance(node, _TRY_NODES):
         return any(_catches_absence(h) for h in node.handlers)
@@ -109,7 +111,7 @@ def _tests_type_checking(test: ast.expr) -> bool:
     return _names(test) == ["TYPE_CHECKING"]
 
 
-def _is_hasattr_call(node: ast.AST) -> bool:
+def _is_hasattr_call(node: ast.AST) -> TypeGuard[ast.Call]:
     return (
         isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "hasattr"
     )
@@ -145,19 +147,21 @@ def _unjudged_nodes(tree: ast.Module) -> set[int]:
     for node in ast.walk(tree):
         if _guards_body(node):
             regions.extend(node.body)
-        elif isinstance(node, ast.Call) and _is_hasattr_call(node):
+        elif _is_hasattr_call(node):
             regions.extend(node.args)
         elif isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
             tested = [i for i, value in enumerate(node.values) if _tests_hasattr(value)]
             if tested:
                 regions.extend(node.values[tested[0] + 1 :])
         elif isinstance(node, (ast.If, ast.IfExp)):
-            body = node.body if isinstance(node.body, list) else [node.body]
+            body: list[ast.AST] = [*node.body] if isinstance(node, ast.If) else [node.body]
             if _tests_type_checking(node.test):
                 regions.extend(body)
             elif _tests_hasattr(node.test):
-                orelse = node.orelse if isinstance(node.orelse, list) else [node.orelse]
-                regions.extend([*body, *orelse])
+                orelse: list[ast.AST] = (
+                    [*node.orelse] if isinstance(node, ast.If) else [node.orelse]
+                )
+                regions.extend(body + orelse)
         if future_annotations:
             regions.extend(_annotations(node))
     return {id(sub) for region in regions for sub in ast.walk(region)}
@@ -180,27 +184,27 @@ def _bind_imports(
             for alias in node.names:
                 if not _is_sdk_module(alias.name):
                     continue
-                module, error = _import_sdk_module(alias.name)
-                if module is None or error is not None:
-                    if judged and error is not None:
-                        failures.append((node.lineno, error))
+                imported = _import_sdk_module(alias.name)
+                if isinstance(imported, str):
+                    if judged:
+                        failures.append((node.lineno, imported))
                     continue
                 if alias.asname:
-                    aliases[alias.asname] = module
+                    aliases[alias.asname] = imported
                 else:
                     aliases[_ROOT] = importlib.import_module(_ROOT)
         elif isinstance(node, ast.ImportFrom):
             if node.level or not node.module or not _is_sdk_module(node.module):
                 continue
-            module, error = _import_sdk_module(node.module)
-            if error is not None:
+            imported = _import_sdk_module(node.module)
+            if isinstance(imported, str):
                 if judged:
-                    failures.append((node.lineno, error))
+                    failures.append((node.lineno, imported))
                 continue
             for alias in node.names:
                 if alias.name == "*":
                     continue
-                value, attr_error = _resolve_attr(module, alias.name)
+                value, attr_error = _resolve_attr(imported, alias.name)
                 if attr_error is not None:
                     if judged:
                         failures.append(

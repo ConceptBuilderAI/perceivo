@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Optional
 
@@ -11,9 +12,49 @@ from .types import ExecutionResult
 
 logger = logging.getLogger("perceivo.runner")
 
+
+async def run_setup_hook(instance: Any, name: str) -> None:
+    """Call the instance's async ``setup`` if it has one; a failure only warns.
+
+    A child it reaches that cannot be read is refused as anywhere else in the run.
+    """
+    from ._nested import UnreadableChildError
+
+    setup_hook = getattr(instance, "setup", None)
+    if asyncio.iscoroutinefunction(setup_hook):
+        try:
+            await setup_hook()
+        except UnreadableChildError:
+            raise
+        except Exception as exc:
+            logger.warning("Setup failed for %s: %s", name, exc)
+
+
 # Reason used when an END declares failure but supplies none; matches the
 # platform's ``error_message`` for the same case.
 END_FAILURE_DEFAULT_REASON = "END component reported failure"
+
+# VAL-AGENT-LOG: the same id and wording the component validator reports. An AGENT
+# returns ``conversation_log`` on every return path; an empty string is valid.
+VAL_AGENT_LOG_MESSAGE = (
+    "An AGENT must return conversation_log on every return path "
+    '(AgentOutput(..., conversation_log=...)); an empty string "" is allowed.'
+)
+
+
+def agent_log_error(out: Any) -> Optional[str]:
+    """The VAL-AGENT-LOG error for an AGENT output without a log, else ``None``.
+
+    The log is missing when the output has no ``conversation_log`` (attribute or
+    mapping key) or it is ``None``. ``""`` is a log.
+    """
+    if isinstance(out, dict):
+        log = out.get("conversation_log")
+    else:
+        log = getattr(out, "conversation_log", None)
+    if log is None:
+        return f"VAL-AGENT-LOG: {VAL_AGENT_LOG_MESSAGE}"
+    return None
 
 
 def _end_result(out: Any) -> ExecutionResult:
@@ -44,6 +85,9 @@ async def execute_component(
     artifact: Optional[Artifact],
     request_data: dict[str, Any],
     artifacts: Optional[dict[str, Any]] = None,
+    *,
+    input_model_path_allowed: bool = False,
+    configured_model_path: Any = None,
 ) -> ExecutionResult:
     """Call the appropriate method on a component instance.
 
@@ -51,6 +95,9 @@ async def execute_component(
     node's gets its own copy, as the engine passes ``dict(self._artifacts)``, so
     a component that changes ``input.artifacts`` does not change the run's. A
     REVIEW node's input gets an empty ``artifacts``.
+
+    ``input_model_path_allowed`` is for a direct single-component run only;
+    ``configured_model_path`` is the bundle path from a graph node's config.
     """
     from ..types.inputs import (
         AdapterInput,
@@ -70,7 +117,13 @@ async def execute_component(
             # The engine refuses a node of these types, so no engine result says what
             # one leaves the run holding. Locally the node passes the run's artifact
             # and artifacts through unchanged, so a graph holding one still runs.
-            result = await execute_component_kind(instance, ctype, request_data)
+            result = await execute_component_kind(
+                instance,
+                ctype,
+                request_data,
+                input_model_path_allowed=input_model_path_allowed,
+                configured_model_path=configured_model_path,
+            )
             result.artifact = artifact
             result.artifacts = dict(artifacts or {})
             return result
@@ -115,6 +168,9 @@ async def execute_component(
                 artifacts=dict(artifacts or {}),
             )
             out = await instance.run(inp)
+            log_error = agent_log_error(out)
+            if log_error is not None:
+                return ExecutionResult(success=False, error=log_error)
             return ExecutionResult(
                 success=True,
                 artifact=getattr(out, "artifact", None),
@@ -174,18 +230,6 @@ async def execute_component(
         return ExecutionResult(success=False, error=str(exc))
 
 
-# No human is present locally, so a REVIEW node auto-approves with the decision
-# keys review consumers read.
-_AUTO_REVIEW_DECISION: dict[str, Any] = {
-    "approved": True,
-    "decision": "approved",
-    "rating": 5,
-    "review_completed": True,
-    "review_status": "completed",
-    "review_required": True,
-}
-
-
 async def _execute_review(
     instance: Any,
     artifact: Optional[Artifact],
@@ -193,33 +237,23 @@ async def _execute_review(
     review_input_cls: Any,
     artifacts: dict[str, Any],
 ) -> ExecutionResult:
-    """Execute a REVIEW node by auto-approving (no human is present locally).
+    """A REVIEW dispatched on its own: the review lifecycle, no script.
 
-    Runs a :class:`perceivo.primitives.Review` component's ``run`` (or a
-    decorated ``@review`` function) and merges its response data over the fixed
-    approval above, so a key the component returns wins. The input ``artifact``
-    and the run's ``artifacts`` are returned unchanged, as the engine's REVIEW
-    handler returns them.
+    The platform never executes a REVIEW script, so the
+    instance is not called. The response is the review's (``_review``): the
+    survey's answer keys for pause/stop, or the three continue keys. With no
+    manifest in reach the survey is empty. The input ``artifact`` and the run's
+    ``artifacts`` are returned unchanged, as the engine's REVIEW handler returns them.
     """
-    out = None
-    inp = review_input_cls(artifact=artifact, request_data=request_data, artifacts={})
-    entry = getattr(instance, "review", None) or getattr(instance, "run", None)
-    if entry is not None:
-        try:
-            out = await entry(inp)
-        except Exception as exc:
-            # Imported here: _nested imports this module.
-            from ._nested import UnreadableChildError
+    from ._review import handle_review
 
-            if isinstance(exc, UnreadableChildError):
-                raise
-            logger.debug("REVIEW component entry raised (ignored locally): %s", exc)
-    component_data = getattr(out, "response_data", None) or {}
-    response_data = {**_AUTO_REVIEW_DECISION, **component_data}
+    del instance, review_input_cls
+    manifest = None
+    result = handle_review("review", "review", manifest, {}, request_data)
     return ExecutionResult(
         success=True,
         artifact=artifact,
-        response_data=response_data,
+        response_data=result.response_data,
         artifacts=artifacts,
     )
 

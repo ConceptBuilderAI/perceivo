@@ -6,7 +6,6 @@ child, and the run would fail inside the child.
 
 from __future__ import annotations
 
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +15,20 @@ from click.testing import CliRunner
 from perceivo._cli import main as cli_main
 from perceivo.validator._orchestration import validate_orchestration
 
+#: The types that declare no out port: their hop is node config.
+_PASS_THROUGH = ("AGENT", "ORCHESTRATION")
+
 
 def _ports_for(nid: str, ctype: str) -> list[dict[str, Any]]:
-    ports = []
+    ports: list[dict[str, Any]] = []
     if ctype != "START":
         ports.append({"id": f"{nid}_in", "node_id": nid, "name": "input", "port_type": "in"})
-    if ctype != "END":
-        ports.append({"id": f"{nid}_out", "node_id": nid, "name": "output", "port_type": "out"})
+    # A Pass-through AGENT or nested ORCHESTRATION hands on by config and has no
+    # out port here.
+    if ctype not in ("END", *_PASS_THROUGH):
+        out = {"id": f"{nid}_out", "node_id": nid, "name": "output", "port_type": "out"}
+        # A middle node's mainflow leaves through its phantom (virtual) out port.
+        ports.append(out if ctype == "START" else {**out, "virtual": True})
     return ports
 
 
@@ -33,19 +39,25 @@ def _edge(src: str, dst: str) -> dict[str, Any]:
 def _project(
     path: Path, middle: list[tuple[str, str, dict[str, Any]]], *, broken: bool = False
 ) -> Path:
-    """START -> middle... -> END as a chain of MAINFLOW edges.
+    """START -> middle... -> END as one chain.
 
-    ``broken`` drops the last edge, leaving END unreachable.
+    A Pass-through AGENT or nested ORCHESTRATION declares no out port and hands on
+    through ``config.mainflow_target_node_ref``; every other hop is a MAINFLOW edge. ``broken`` drops the last hop, leaving
+    END unreachable.
     """
     chain = [("s", "START", {}), *middle, ("e", "END", {})]
-    nodes, ports = [], []
+    nodes, ports, edges = [], [], []
     for nid, ctype, extra in chain:
-        node = {"id": nid, "name": nid, "component_type": ctype, **extra}
-        nodes.append(node)
+        nodes.append({"id": nid, "name": nid, "component_type": ctype, **extra})
         ports += _ports_for(nid, ctype)
-    edges = [_edge(a[0], b[0]) for a, b in pairwise(chain)]
+    hops = list(zip(nodes[:-1], chain[1:], strict=True))
     if broken:
-        edges.pop()
+        hops.pop()
+    for node, (dst, _, _) in hops:
+        if node["component_type"] in _PASS_THROUGH:
+            node["config"] = {"mainflow_target_node_ref": dst}
+        else:
+            edges.append(_edge(node["id"], dst))
     path.mkdir(parents=True, exist_ok=True)
     graph = {"nodes": nodes, "ports": ports, "edges": edges}
     (path / "orchestration.yaml").write_text(yaml.safe_dump(graph), encoding="utf-8")

@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import keyword
 import re
+from typing import Optional
 
 import yaml
 
@@ -92,7 +93,7 @@ def render_manifest(template: str, name: str) -> str:
     return template.replace("{{name}}", _yaml_scalar(name))
 
 
-_TYPE_SKELETONS: dict[str, dict[str, str]] = {
+_TYPE_SKELETONS: dict[str, dict[str, Optional[str]]] = {
     "agent": {
         "script": '''\
 import perceivo
@@ -104,13 +105,15 @@ async def {{symbol}}(input: perceivo.primitives.AgentInput) -> perceivo.primitiv
     perceivo.log.info("Agent {{name}} running")
 
     query = input.request_data.get("query", "")
+    source = input.artifact.data if input.artifact else None
 
     return perceivo.primitives.AgentOutput(
         artifact=perceivo.primitives.Artifact(
             type=perceivo.primitives.ArtifactType.JSON,
-            data={"query": query},
+            data={"query": query, "source": source},
         ),
         response_data={"answer": query, "result": query},
+        conversation_log=f"Answered: {query}",
     )
 ''',
         "manifest": """\
@@ -128,11 +131,6 @@ input_ports:
       query:
         type: string
         description: The request for the agent to answer.
-output_ports:
-  - port_name: output
-    port_type: out
-    artifact_type_input: json
-    artifact_type_output: json
     response_data:
       answer:
         type: string
@@ -155,11 +153,12 @@ async def {{symbol}}(input: perceivo.primitives.ToolInput) -> perceivo.primitive
     perceivo.log.info("Tool {{name}} running")
 
     value = input.request_data.get("value", "")
+    source = input.artifact.data if input.artifact else None
 
     return perceivo.primitives.ToolOutput(
         artifact=perceivo.primitives.Artifact(
             type=perceivo.primitives.ArtifactType.JSON,
-            data={"value": value},
+            data={"value": value, "source": source},
         ),
         response_data={"result": value},
     )
@@ -216,7 +215,7 @@ tags:
 external_in_port:
   port_name: external_input
   port_type: external_in
-  artifact_type_input: json
+  artifact_type_input: none
   artifact_type_output: json
   request_data:
     query:
@@ -287,16 +286,24 @@ async def {{symbol}}(input: perceivo.primitives.FsmInput) -> perceivo.primitives
     """State machine - invoke a state and republish its result."""
     perceivo.log.info("FSM {{name}} running")
 
-    result = await perceivo.flow.invoke(
-        "state_1",
-        request_data=input.request_data,
-        artifact=input.artifact,
-    )
+    query = input.request_data.get("query", "")
+    decision = await perceivo.flow.invoke("policy", request_data={"query": query})
+
+    if decision.get("next_state") == "state_2":
+        visited = "state_2"
+        result = await perceivo.flow.invoke(
+            "state_2", request_data={"query": query}, artifact=input.artifact
+        )
+    else:
+        visited = "state_1"
+        result = await perceivo.flow.invoke(
+            "state_1", request_data={"query": query}, artifact=input.artifact
+        )
 
     return perceivo.primitives.FsmOutput(
         artifact=input.artifact,
         response_data={
-            "visited_state": "state_1",
+            "visited_state": visited,
             "state_response": result,
         },
     )
@@ -312,6 +319,10 @@ input_ports:
     port_type: in
     artifact_type_input: json
     artifact_type_output: optional(json)
+    request_data:
+      query:
+        type: string
+        description: The request routed to a state.
     response_data:
       visited_state:
         type: string
@@ -410,56 +421,64 @@ input_parameters: []
 required_secrets: []
 """,
     },
+    # A REVIEW component has no script: its manifest is its
+    # whole behaviour, so only the manifest is scaffolded.
     "review": {
-        "script": '''\
-import perceivo
-
-
-@perceivo.review
-async def {{symbol}}(input: perceivo.primitives.ReviewInput) -> perceivo.primitives.ReviewOutput:
-    """Present the incoming artifact for human review.
-
-    A required REVIEW node pauses the run until a reviewer answers its survey,
-    and the answers become the node's response data; an optional one does not
-    wait. On the platform this function is not run. The local runner has no reviewer, so it runs this function
-    and approves automatically; any response data returned here overrides the
-    fixed local decision.
-    """
-    perceivo.log.info("Review {{name}} running")
-
-    return perceivo.primitives.ReviewOutput(artifact=input.artifact)
-''',
-        "manifest": """\
-extension_type: REVIEW
+        "script": None,
+        "manifest": """extension_type: REVIEW
 name: {{name}}
 description: Review component
 tags:
   - review
+survey_mode: static            # static | dynamic ; required
+survey_spec:                   # what the reviewer answers; each name is a response_data key
+  - id: q1
+    name: approved
+    type: BOOLEAN
+    label: "Approve this content?"
+    required: true
+  - id: q2
+    name: feedback
+    type: TEXT_LONG
+    label: "Feedback"
+    required: false
+# review_mode: continue | pause | stop ; required.
+#   continue - create the review and keep running; the caller receives exactly
+#              review_request_id, review_status and review_mode (the port's response_data
+#              still declares the survey answers, for the review record).
+#   pause    - wait for the answer with the run live, up to pause_timeout_minutes
+#              (integer 1..60, default 15, set only with pause), then convert to stop.
+#   stop     - park the run with a checkpoint; an answer resumes it.
+review_mode: stop
+# review_assignment:            # optional; default is the user who started the run
+#   assignment_type: USER       # USER | GROUP
+#   assignee_user_sub: null     # USER only
+#   assignee_group_id: null     # GROUP only
+#   timeout_minutes: null       # review expiry, independent of pause_timeout_minutes
+# One bidirectional IN port, as the platform creates a REVIEW: it receives what
+# the reviewer sees (request_data) and returns the answers (response_data, one
+# key per question name). A REVIEW declares no OUT port. Dynamic mode adds
+# `survey_spec: {type: array, required: true}` to request_data and
+# `response_data_contract: dynamic` with a reason to this port.
 input_ports:
   - port_name: input
     port_type: in
     artifact_type_input: json
+    artifact_type_output: json
     request_data:
-      survey_spec:
-        type: array
-        required: false
-        description: Questions that replace the node's configured survey, each with type, label and name. An item missing any of these, or with an unknown type, is dropped; a non-empty list with no valid item leaves the review with no questions, and an empty list keeps the configured survey.
-      review_artifacts:
-        type: array
-        required: false
-        description: Items shown to the reviewer in place of the incoming artifact, each with content (cut to 10000 characters) and an optional type and label. An item without content is dropped.
-      context:
-        type: object
-        required: false
-        description: Context data stored on the review request.
-      assignee_user_sub:
+      content:
+        type: string
+        required: true
+        description: What the reviewer sees.
+    response_data:
+      approved:
+        type: boolean
+        required: true
+        description: The reviewer's approval decision.
+      feedback:
         type: string
         required: false
-        description: User assigned the review when no workload assignment applies to this node. A workload's only assignment applies to every review node, even one it names for another node.
-      assignee_group_id:
-        type: string
-        required: false
-        description: Group UUID assigned the review when no workload assignment applies to this node. A workload's only assignment applies to every review node, even one it names for another node.
+        description: Free-text feedback.
 input_parameters: []
 required_secrets: []
 """,

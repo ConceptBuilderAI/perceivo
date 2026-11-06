@@ -7,6 +7,8 @@
 * :func:`add_orchestration_node` adds an ORCHESTRATION node whose child is an
   :class:`Orchestration` object or an existing project directory. The child is
   written to ``nested/<dir>`` beside the parent on ``save()``;
+* :func:`phantom_out_port` is the port an AGENT/FSM mainflow hop leaves from:
+  the node's phantom (``virtual``) out port, never a declared out port;
 * :func:`add_library_endpoints` gives a new child the platform library's
   generic START / END (the ``generic-start`` / ``generic-end`` templates), so
   the child exports with its template links intact.
@@ -22,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from ..._bundle.schema import NestedOrchestrationError
 from ..._internal.local_state import ignore_local_state
 from ...types.errors import ConfigurationError, NotFoundError
+from . import _modes
 from ._models import Edge, Node
 
 if TYPE_CHECKING:
@@ -34,6 +37,51 @@ class NodeNotFoundError(NotFoundError, KeyError):
 
 class GraphEditError(ConfigurationError, ValueError):
     """A graph edit names nothing the orchestration holds."""
+
+
+# Node types whose mainflow hop add_edge spells through the phantom out port. A
+# declared out port on them is for stacked AGENT/FSM reasoning only.
+PHANTOM_SOURCES = frozenset({"AGENT", "FSM"})
+
+
+def phantom_out_port(orch: Orchestration, node: Node) -> dict[str, Any]:
+    """*node*'s phantom (``virtual``) out port, creating it on first use.
+
+    A declared ``out`` port gets no response back on the mainflow, so it must not
+    carry it (``VAL-MAINFLOW-OUT-001``); the mainflow continues through the phantom
+    port, which the bundle writer exports as ``config.mainflow_target_node_ref``.
+    The type's default ``output`` port becomes that phantom while no edge uses it,
+    so a builder-made AGENT keeps no unwired declared out port; an auto-generated
+    manifest is re-rendered without it.
+    """
+    from ._serialization import render_default_manifest
+
+    for port in node.ports:
+        if port.get("virtual") and port.get("port_type") == "out":
+            return port
+    used = {e.source_port_id for e in orch.edges} | {e.target_port_id for e in orch.edges}
+    for port in node.ports:
+        if (
+            port.get("port_type") == "out"
+            and port.get("name") == "output"
+            and port["id"] not in used
+        ):
+            port["virtual"] = True
+            if node.func is not None and node.manifest_source is not None:
+                node.manifest_source = render_default_manifest(
+                    node.name, node.component_type, node.ports
+                )
+            return port
+    port = {
+        "id": f"port_{node.id}_mainflow",
+        "name": "mainflow",
+        "port_type": "out",
+        "node_id": node.id,
+        "virtual": True,
+    }
+    node.ports.append(port)
+    orch._port_registry[port["id"]] = node.id
+    return port
 
 
 # The runner's two execution modes.
@@ -100,6 +148,9 @@ def remove_edge(
     if (edge is None) == (not filtered):
         raise TypeError("remove_edge: pass either an Edge or endpoint filters, not both/neither.")
 
+    # By port name, so a Pass-through node's placement-only out port matches too.
+    names = {str(p.get("id")): p.get("name") for n in orch.nodes.values() for p in n.ports}
+
     def matches(e: Edge) -> bool:
         if edge is not None:
             return e is edge
@@ -108,8 +159,8 @@ def remove_edge(
         checks = (
             source is None or src == _node(orch, source).id,
             target is None or tgt == _node(orch, target).id,
-            source_port is None or e.source_port_id == f"port_{src}_{source_port}",
-            target_port is None or e.target_port_id == f"port_{tgt}_{target_port}",
+            source_port is None or names.get(e.source_port_id) == source_port,
+            target_port is None or names.get(e.target_port_id) == target_port,
             kind is None or e.kind == kind.upper().strip(),
         )
         return all(checks)
@@ -214,9 +265,15 @@ def add_library_endpoints(
     start_id: str = "node_start",
     end_id: str = "node_end",
 ) -> tuple[Node, Node]:
-    """Give *orch* the library START / END it lacks; return ``(start, end)``."""
+    """Give *orch* the library START / END it lacks; return ``(start, end)``.
+
+    With ``connect``, a START that would feed 2+ roots or an END that would
+    receive 2+ leaves is refused (``ORCH-MULTI``) before anything is added.
+    """
     starts = [n for n in orch.nodes.values() if n.component_type == "START"]
     ends = [n for n in orch.nodes.values() if n.component_type == "END"]
+    if connect:
+        _modes.refuse_endpoint_fan(orch, start=not starts, end=not ends)
     has_in, has_out = orch._mainflow_endpoints()
     body = [n for n in orch.nodes.values() if n.component_type not in ("START", "END")]
     start = starts[0] if starts else _library_node(orch, "generic-start", start_id, "START")
@@ -229,20 +286,17 @@ def add_library_endpoints(
 
 
 def _wire_start(orch: Orchestration, start: Node, body: list[Node], has_in: set[str]) -> None:
-    """Edge *start* into every body node with no mainflow predecessor."""
-    for node in body:
-        if node.id not in has_in:
-            orch.add_edge(start, node)
+    """Edge *start* into the one body node with no mainflow predecessor or caller."""
+    for node in _modes.loose_ends(orch, body, has_in):
+        orch.add_edge(start, node)
 
 
 def _wire_end(orch: Orchestration, end: Node, body: list[Node], has_out: set[str]) -> None:
-    """Route every body node with no mainflow successor to *end*.
+    """Route the one body node with no mainflow successor or caller to *end*.
 
     An ORCHESTRATION node has no out-port, so its hop is the config ref.
     """
-    for node in body:
-        if node.id in has_out:
-            continue
+    for node in _modes.loose_ends(orch, body, has_out):
         if node.component_type == "ORCHESTRATION":
             node.config["mainflow_target_node_ref"] = end.id
         else:

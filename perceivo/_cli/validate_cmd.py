@@ -24,7 +24,10 @@ def validate():
 def component(
     script_path: str, manifest_path: str | None, component_type: str | None, as_json: bool
 ):
-    """Validate a single component script and manifest."""
+    """Validate a single component script and manifest.
+
+    A REVIEW component has no script: pass its manifest (``name.yaml``) alone.
+    """
     from pathlib import Path
 
     from ..validator._component import validate_source
@@ -33,11 +36,24 @@ def component(
     from ..validator._report import ValidationReport
     from ..validator._unreadable_files import unreadable_manifest_check
 
-    script, script_unreadable = read_text_or_reason(Path(script_path))
-    # The manifest export reads, so the two judge the same files.
-    manifest_file = (
-        Path(manifest_path) if manifest_path else Path(script_path).resolve().with_suffix(".yaml")
+    # A REVIEW component has no script: its manifest alone is
+    # validated when the manifest is the one path given.
+    manifest_only = manifest_path is None and Path(script_path).suffix.lower() in (
+        ".yaml",
+        ".yml",
     )
+    script: str | None
+    if manifest_only:
+        script, script_unreadable = "", None
+        manifest_file = Path(script_path)
+    else:
+        script, script_unreadable = read_text_or_reason(Path(script_path))
+        # The manifest export reads, so the two judge the same files.
+        manifest_file = (
+            Path(manifest_path)
+            if manifest_path
+            else Path(script_path).resolve().with_suffix(".yaml")
+        )
     manifest_yaml, unreadable = (
         read_text_or_reason(manifest_file) if manifest_file.exists() else (None, None)
     )
@@ -76,12 +92,28 @@ def component(
 @validate.command()
 @click.argument("project_dir", default=".")
 @click.option("--no-scripts", is_flag=True, help="Skip individual component script validation.")
+@click.option(
+    "--bindable-secret",
+    "bindable_secrets",
+    multiple=True,
+    metavar="NAME",
+    help=(
+        "A secret your bind stage fills after import. A node that declares it and "
+        "leaves its binding null is not reported as unbound. Repeatable."
+    ),
+)
 @click.option("--json", "as_json", is_flag=True, help="Emit a machine-readable JSON report.")
-def orchestration(project_dir: str, no_scripts: bool, as_json: bool):
+def orchestration(
+    project_dir: str, no_scripts: bool, bindable_secrets: tuple[str, ...], as_json: bool
+):
     """Validate an orchestration project directory."""
-    from ..validator import validate_orchestration as _validate
+    from ..validator._orchestration._main import _validate
 
-    report = _validate(project_dir, validate_scripts=not no_scripts)
+    report = _validate(
+        str(project_dir),
+        validate_scripts=not no_scripts,
+        bindable_secrets=frozenset(bindable_secrets),
+    )
 
     _emit(report, as_json)
     if not report.valid:

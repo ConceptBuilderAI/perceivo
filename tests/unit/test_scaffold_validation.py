@@ -218,7 +218,7 @@ def test_add_node_ports_replaces_the_defaults():
 def test_add_node_extra_ports_still_extends_the_defaults():
     orch = Orchestration("x")
     node = orch.add_node("a", "AGENT", extra_ports=[{"name": "invoke_http", "port_type": "tool"}])
-    assert [p["name"] for p in node.ports] == ["input", "output", "invoke_http"]
+    assert [p["name"] for p in node.ports] == ["input", "invoke_http"]
 
 
 def test_add_node_rejects_ports_and_extra_ports_together():

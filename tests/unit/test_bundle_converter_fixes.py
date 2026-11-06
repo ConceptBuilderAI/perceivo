@@ -10,11 +10,14 @@ Covers three behaviours of the ``publish`` path:
   ``state_ports`` / ``review_ports`` / ``external_in_port`` /
   ``external_out_port`` parses into explicit ``PortExportData`` entries, not
   an empty ports list.
-* MAINFLOW edge out of an AGENT/TOOL ``out`` port. The server rejects
-  it (``VAL-MAINFLOW-OUT-001``); it must be translated to the source node's
-  ``config.mainflow_target_node_ref``, the edge dropped, and the orphaned
-  out-port removed from the orchestration ports list. Round-trips must stay
-  functionally stable (END remains mainflow-reachable).
+* MAINFLOW edge out of an AGENT/FSM's Pass-through out. The node declares no
+  ``out`` port; the hop leaves a placement-only port marked ``virtual``, which
+  must be written as the source node's ``config.mainflow_target_node_ref``,
+  the edge dropped, and the port removed from the orchestration ports list.
+  Round-trips must stay functionally stable (END remains mainflow-reachable).
+  A MAINFLOW edge out of a *declared* AGENT/TOOL ``out`` port is not translated
+  (wiring rule): the edge is kept, and both validators refuse it
+  (``ORCH-PORTTYPE``).
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from perceivo._bundle.orchestration import (
     orchestration_to_bundle,
 )
 from perceivo._bundle.schema import ComponentExport, OrchestrationExport
+from perceivo.validator import validate_orchestration
 
 # --------------------------------------------------------------------------- #
 # Full port_type -> direction map (both functions)                            #
@@ -145,14 +149,19 @@ def test_component_to_bundle_sectioned_manifest_nonempty_ports(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# MAINFLOW out-port -> config.mainflow_target_node_ref translation            #
+# Pass-through out -> config.mainflow_target_node_ref                         #
 # --------------------------------------------------------------------------- #
 
 
-def _write_mainflow_project(root: Path, agent_type: str = "AGENT") -> Path:
-    """Minimal START -> <agent_type> -> END project, both hops MAINFLOW."""
+def _write_mainflow_project(root: Path, agent_type: str = "AGENT", *, phantom: bool = True) -> Path:
+    """Minimal START -> <agent_type> -> END project, both hops MAINFLOW.
+
+    ``phantom`` makes the agent's out port the virtual (phantom) port; otherwise
+    it is a declared ``out`` port.
+    """
     proj = root / "proj"
     proj.mkdir()
+    agent_out = "virtual_agent_out" if phantom else "p_agent_out"
     # START and END carry the external port the platform requires of them.
     terminal_ports = {
         "start": {"external_in_port": {"port_name": "trigger"}},
@@ -205,12 +214,13 @@ def _write_mainflow_project(root: Path, agent_type: str = "AGENT") -> Path:
                 "port_type": "in",
             },
             {
-                "id": "p_agent_out",
+                "id": agent_out,
                 "node_id": "agent",
                 "key": "output",
                 "name": "output",
                 "direction": "out",
                 "port_type": "out",
+                **({"virtual": True} if phantom else {}),
             },
             {
                 "id": "p_end_in",
@@ -223,7 +233,11 @@ def _write_mainflow_project(root: Path, agent_type: str = "AGENT") -> Path:
         ],
         "edges": [
             {"source_port_id": "p_start_out", "target_port_id": "p_agent_in", "kind": "MAINFLOW"},
-            {"source_port_id": "p_agent_out", "target_port_id": "p_end_in", "kind": "MAINFLOW"},
+            {
+                "source_port_id": agent_out,
+                "target_port_id": "p_end_in",
+                "kind": "MAINFLOW",
+            },
         ],
     }
     (proj / "orchestration.yaml").write_text(
@@ -232,8 +246,8 @@ def _write_mainflow_project(root: Path, agent_type: str = "AGENT") -> Path:
     return proj
 
 
-@pytest.mark.parametrize("agent_type", ["AGENT", "TOOL"])
-def test_mainflow_out_edge_becomes_config_target(tmp_path, agent_type):
+@pytest.mark.parametrize("agent_type", ["AGENT", "FSM"])
+def test_phantom_mainflow_edge_becomes_config_target(tmp_path, agent_type):
     proj = _write_mainflow_project(tmp_path, agent_type)
     bundle = orchestration_to_bundle(proj)
     OrchestrationExport.model_validate(bundle)
@@ -242,7 +256,7 @@ def test_mainflow_out_edge_becomes_config_target(tmp_path, agent_type):
     # (1) next hop encoded on the source node's config
     assert nodes["agent"]["config"]["mainflow_target_node_ref"] == "end"
 
-    # (2) the agent 'out' port is dropped from the orchestration ports list,
+    # (2) the agent's Pass-through out is dropped from the orchestration ports list,
     #     while the mainflow target's in-port survives
     port_keys = {(p["node_ref"], p["component_port_key"]) for p in bundle["ports"]}
     assert ("agent", "output") not in port_keys
@@ -258,7 +272,7 @@ def test_mainflow_out_edge_becomes_config_target(tmp_path, agent_type):
     assert "end" not in {ports[e["target_port_index"]]["node_ref"] for e in bundle["edges"]}
 
 
-@pytest.mark.parametrize("agent_type", ["AGENT", "TOOL"])
+@pytest.mark.parametrize("agent_type", ["AGENT", "FSM"])
 def test_mainflow_round_trip_keeps_end_reachable(tmp_path, agent_type):
     proj = _write_mainflow_project(tmp_path, agent_type)
     bundle = orchestration_to_bundle(proj)
@@ -283,3 +297,24 @@ def test_mainflow_round_trip_keeps_end_reachable(tmp_path, agent_type):
     OrchestrationExport.model_validate(again)
     again_nodes = {n["local_id"]: n for n in again["nodes"]}
     assert again_nodes["agent"]["config"]["mainflow_target_node_ref"] == "end"
+
+
+@pytest.mark.parametrize("agent_type", ["AGENT", "TOOL"])
+def test_declared_out_mainflow_edge_is_not_translated(tmp_path, agent_type):
+    """The writer no longer turns a declared out port's MAINFLOW into config.
+
+    AGENT and TOOL have no declared out port, so the edge is the defect; the
+    bundle keeps it as written and the validator refuses the port type.
+    """
+    proj = _write_mainflow_project(tmp_path, agent_type, phantom=False)
+    bundle = orchestration_to_bundle(proj)
+
+    nodes = {n["local_id"]: n for n in bundle["nodes"]}
+    assert "mainflow_target_node_ref" not in (nodes["agent"].get("config") or {})
+    ports = bundle["ports"]
+    targets = {ports[e["target_port_index"]]["node_ref"] for e in bundle["edges"]}
+    assert "end" in targets
+
+    report = validate_orchestration(proj, validate_scripts=False)
+    refused = [c.message for c in report.errors if c.id.startswith("ORCH-PORTTYPE")]
+    assert any(f"{agent_type} allows" in m for m in refused), report.errors

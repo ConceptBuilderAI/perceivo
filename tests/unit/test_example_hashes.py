@@ -93,13 +93,13 @@ def test_the_pins_record_the_published_archive_digests() -> None:
     """The pins were taken from these archives; a tree-derived refresh cannot move them."""
     pins = json.loads((ROOT / PINS).read_text(encoding="utf-8"))["packages"]
     assert {slug: record["archive_sha256"] for slug, record in pins.items()} == {
-        "ask-an-expert": "858f00615541885ea4ef964c5f9140b3a2dbfaa88ee036448fdbaf1e261c8b04",
-        "finish-any-story": "dc31bd55ea57cd2eb5c7948d3bf580fc459b793cee6fde0c469d10181efc13f0",
-        "production-line": "6f5c51e2e64577a33bfb2082af095773c0c9d90e72f8a9c024f0bf88a23cfd94",
+        "ask-an-expert": "3925ba93f626e3292b0b867a99c2ffd61ae2efb29899f2c3d936cf48217ed538",
+        "finish-any-story": "361d8c4889e831f194e1afc15c42825a1d859c3eab22c49aaf2745cdf60fda67",
+        "production-line": "85e3b26daba1f60d7ad46223decd3769885c17e7bcaee1dffa5d604418a74f06",
     }
     assert {slug: len(record["files"]) for slug, record in pins.items()} == {
         "ask-an-expert": 19,
-        "finish-any-story": 19,
+        "finish-any-story": 20,
         "production-line": 35,
     }
 

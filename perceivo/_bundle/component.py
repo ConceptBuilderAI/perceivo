@@ -28,6 +28,7 @@ from perceivo._bundle._component_sidecar import (
     write_sidecar,
 )
 from perceivo._bundle._file_names import resolve_within, safe_stem, stem_from_display_name
+from perceivo._bundle._review_bundle import component_paths, script_source
 from perceivo._bundle.schema import (
     ComponentExport,
     ComponentExportData,
@@ -90,6 +91,7 @@ _DIR_BY_PORT_TYPE: dict[str, str] = {
     "state": "OUT",
     "external_out": "OUT",
     "review": "OUT",
+    "agent": "OUT",
 }
 
 # Sectioned-manifest port declarations ("FORMAT A"): section key ->
@@ -391,10 +393,7 @@ def component_to_bundle(
         The bundle as a JSON-ready dict (``export_type: "component"``).
     """
     script = Path(script_path).resolve()
-    if not script.exists():
-        raise FileNotFoundError(f"Script not found: {script}")
-    # Bytes, not text mode: universal-newline reads rewrite a CRLF script to LF.
-    code = read_text(script)
+    script, manifest_path = component_paths(script, manifest_path)
 
     mp = Path(manifest_path).resolve() if manifest_path else script.with_suffix(".yaml")
     manifest_raw = ""
@@ -403,6 +402,7 @@ def component_to_bundle(
         manifest_raw = read_text(mp)
         manifest = manifest_mapping(manifest_raw, mp)
 
+    code = script_source(script, manifest, read_text)
     component = manifest_component(manifest_raw, manifest, name=script.stem, script=code)
     component = apply_sidecar(script, component, manifest_raw, manifest)
     bundle = ComponentExport(exported_at=datetime.now(UTC), component=component)
@@ -435,7 +435,8 @@ def bundle_to_component(
         name = safe_stem(name_override)
     else:
         name = safe_stem(stem_from_display_name(comp.name or ""))
-    if not comp.script:
+    review = str(comp.category or "").strip().upper() == "REVIEW"
+    if not comp.script and not review:
         raise ValueError("Component bundle contains no script source.")
 
     path = Path(directory).resolve()
@@ -446,8 +447,10 @@ def bundle_to_component(
     check_import_target(comp, script, manifest_file)
 
     path.mkdir(parents=True, exist_ok=True)
-    # newline="": a text-mode write on Windows turns every LF into CRLF.
-    script.write_text(comp.script, encoding="utf-8", newline="")
+    # A REVIEW with no script is written as its manifest (and record) alone.
+    if comp.script or not review:
+        # newline="": a text-mode write on Windows turns every LF into CRLF.
+        script.write_text(comp.script or "", encoding="utf-8", newline="")
     manifest_yaml = comp.manifest_yaml or _render_manifest(comp)
     manifest_file.write_text(manifest_yaml, encoding="utf-8", newline="")
     write_sidecar(script, comp, manifest_yaml)

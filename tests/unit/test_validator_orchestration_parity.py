@@ -3,10 +3,13 @@
 The platform reads what a node sends downstream from its component port: the
 port's direction picks the contract port, and the port's
 ``response_data_passthrough`` / ``response_data_passthrough_except`` decide what
-it forwards (``_declares_passthrough``, ``_passthrough_exceptions``). A mainflow
-AGENT has no OUT port there: ``publish`` turns its ``out`` hop into a config hop
-and folds the out port's response contract into its in port, and the platform
-checks the hop from that in port (``_phantom_mainflow.py::_validate_one_phantom_hop``).
+it forwards (``_declares_passthrough``, ``_passthrough_exceptions``). A
+Pass-through AGENT has no OUT port there: its hop is its phantom out port
+(``config.mainflow_target_node_ref``), it declares what it hands on on its
+single in port, and the platform checks the hop from that in port
+(``_phantom_mainflow.py::_validate_one_phantom_hop``). A declared AGENT ``out``
+port is not a legal AGENT port type: ``publish`` does not translate a hop
+from it, and the validator refuses it (``ORCH-PORTTYPE``).
 
 Every port row here omits ``direction``, as a hand-written ``orchestration.yaml``
 does.
@@ -42,13 +45,16 @@ input_ports:
     q: string - The question.
   response_data_passthrough: request_data
 {except_line}  artifact_type_input: none
-  artifact_type_output: json
-output_ports:
-- port_name: output
-  port_type: out
+  artifact_type_output: {out_atype}
   response_data:
     a: string - The answer.
-{out_atype_line}"""
+{out_port}"""
+
+# The declared out port, written only for the refused out-hop spelling.
+_AGENT_OUT_PORT = """output_ports:
+- port_name: output
+  port_type: out
+"""
 
 _END = """
 name: end
@@ -67,7 +73,7 @@ def _port(node: str, key: str, port_type: str) -> dict[str, Any]:
 def _project(
     tmp_path: Path,
     *,
-    out_hop: bool,
+    out_hop: bool = False,
     end_fields: tuple[str, ...] = ("q",),
     end_atype: str = "json",
     except_q: bool = False,
@@ -102,7 +108,8 @@ def _project(
         "start": _START,
         "agent": _AGENT.format(
             except_line="  response_data_passthrough_except: [q]\n" if except_q else "",
-            out_atype_line=f"  artifact_type_output: {out_atype}\n" if out_atype else "",
+            out_atype=out_atype or "json",
+            out_port=_AGENT_OUT_PORT if out_hop else "",
         ),
         "end": _END.format(
             fields="".join(f"    {name}: string - The {name}.\n" for name in end_fields),
@@ -157,26 +164,39 @@ def test_a_passthrough_exception_is_not_forwarded(tmp_path: Path) -> None:
     assert "'q'" in errors[0]
 
 
-def test_an_out_hop_is_checked_from_the_in_port(tmp_path: Path) -> None:
-    """The ``out`` edge becomes a config hop; the in port's ``json`` meets END's."""
+def test_a_declared_out_hop_is_refused_and_not_translated(tmp_path: Path) -> None:
+    """A declared AGENT ``out`` port carrying a MAINFLOW hop is ``ORCH-PORTTYPE``.
+
+    The loader keeps the edge and the port as written: nothing is translated into
+    config, so the bad wiring is reported rather than made to look valid.
+    """
     project = _project(tmp_path, out_hop=True, end_fields=("q", "a"))
-    assert _artifact_errors(project) == []
+    report = validate_orchestration(str(project), validate_scripts=False)
+    refused = [c.message for c in report.errors if c.id.startswith("ORCH-PORTTYPE")]
+    assert any("AGENT allows" in m for m in refused), report.errors
     loaded = _load_from_directory(str(project))
     assert loaded is not None
     agent = next(n for n in loaded["nodes"] if n["id"] == "agent")
-    assert agent["config"]["mainflow_target_node_ref"] == "end"
-    assert "agent.output" not in {p["id"] for p in loaded["ports"]}
+    assert "mainflow_target_node_ref" not in (agent.get("config") or {})
+    assert "agent.output" in {p["id"] for p in loaded["ports"]}
 
 
-def test_the_out_ports_response_folds_into_the_in_port(tmp_path: Path) -> None:
-    """END gets ``q`` by passthrough and ``a`` from the folded out port."""
-    assert _contract_errors(_project(tmp_path, out_hop=True, end_fields=("q", "a"))) == []
+def test_the_in_ports_response_reaches_the_next_hop(tmp_path: Path) -> None:
+    """END gets ``q`` by passthrough and ``a`` from the in port's response contract."""
+    project = _project(tmp_path, out_hop=False, end_fields=("q", "a"))
+    assert _contract_errors(project) == []
+    assert _artifact_errors(project) == []
+
+
+def test_a_hop_is_checked_from_the_in_port(tmp_path: Path) -> None:
+    """The in port's ``json`` meets END's own requirement."""
+    assert _artifact_errors(_project(tmp_path, out_hop=False)) == []
 
 
 def test_a_hop_is_checked_against_the_targets_real_in_port(tmp_path: Path) -> None:
     """END's own ``text`` requirement is judged, not a synthesized stand-in's."""
     errors = _artifact_errors(
-        _project(tmp_path, out_hop=True, end_fields=("q", "a"), end_atype="text")
+        _project(tmp_path, out_hop=False, end_fields=("q", "a"), end_atype="text")
     )
     assert len(errors) == 1
     assert "'text'" in errors[0]
@@ -185,8 +205,8 @@ def test_a_hop_is_checked_against_the_targets_real_in_port(tmp_path: Path) -> No
 def test_a_pinned_component_port_list_is_what_forwards(tmp_path: Path) -> None:
     """A node pinning ``component_ports`` bundles them verbatim, manifest aside.
 
-    The pinned ``input`` states no passthrough, so publish sends none and ``q``
-    does not reach END, although the manifest's ``input`` forwards it.
+    The pinned ``input`` states no passthrough, so ``q`` does not reach END,
+    although the manifest's ``input`` forwards it.
     """
     pinned = [
         {
@@ -194,50 +214,21 @@ def test_a_pinned_component_port_list_is_what_forwards(tmp_path: Path) -> None:
             "direction": "IN",
             "port_type": "in",
             "request_data_schema": {"q": "string - The question."},
+            "response_data_schema": {"a": "string - The answer."},
             "artifact_type_input": "none",
             "artifact_type_output": "json",
         },
-        {
-            "key": "output",
-            "direction": "OUT",
-            "port_type": "out",
-            "response_data_schema": {"a": "string - The answer."},
-        },
     ]
-    project = _project(tmp_path, out_hop=True, end_fields=("q", "a"), pinned=pinned)
+    project = _project(tmp_path, out_hop=False, end_fields=("q", "a"), pinned=pinned)
     errors = _contract_errors(project)
     assert len(errors) == 1
     assert "'q'" in errors[0]
-    loaded = _load_from_directory(str(project))
-    assert loaded is not None
-    agent_in = next(p for p in loaded["ports"] if p["id"] == "agent.input")
-    assert "response_data_passthrough" not in agent_in
 
 
-def test_the_fold_compares_the_ports_as_written(tmp_path: Path) -> None:
-    """The row's ``text`` meets the out port's ``text``, so the writer folds ``a`` in.
-
-    The manifest overlay rewrites the row to ``json``; the writer compares the
-    row as written, finds no conflict, and folds.
-    """
-    project = _project(
-        tmp_path,
-        out_hop=True,
-        end_fields=("q", "a"),
-        out_atype="text",
-        in_row={"artifact_type_output": "text"},
-    )
-    report = validate_orchestration(str(project), validate_scripts=False)
-    assert report.errors == []
-
-
-def test_a_conflicting_fold_is_refused_and_not_folded(tmp_path: Path) -> None:
-    """In ``json`` against out ``text``: the bundle is refused and ``a`` is not folded."""
-    project = _project(tmp_path, out_hop=True, end_fields=("q", "a"), out_atype="text")
-    assert len(_errors(project, "Conflicting response contracts on a mainflow node")) == 1
-    errors = _contract_errors(project)
-    assert len(errors) == 1
-    assert "'a'" in errors[0]
+def test_the_in_ports_output_type_is_judged(tmp_path: Path) -> None:
+    """The in port says ``text``; END wants ``json``: one artifact error."""
+    project = _project(tmp_path, out_hop=False, end_fields=("q", "a"), out_atype="text")
+    assert len(_artifact_errors(project)) == 1
 
 
 _PINNED = [
@@ -248,16 +239,14 @@ _PINNED = [
         "request_data_schema": {"q": "string - The question."},
         "artifact_type_input": "none",
         "response_data_passthrough": "request_data",
-    },
-    {
-        "key": "output",
-        "direction": "OUT",
-        "port_type": "out",
         "response_data_schema": {"a": "string - The answer."},
         "artifact_type_output": "json",
     },
 ]
-_OUT_ROW = {"response_data_schema": {"a": "string - The answer."}, "artifact_type_output": "json"}
+_IN_RESPONSE = {
+    "response_data_schema": {"a": "string - The answer."},
+    "artifact_type_output": "json",
+}
 
 
 def _same_bundle_project(
@@ -265,18 +254,16 @@ def _same_bundle_project(
     *,
     scripted: bool,
     in_row: dict[str, Any],
-    out_row: dict[str, Any],
     pinned: bool = False,
     manifest_in: dict[str, Any] | None = None,
-    pinned_out: dict[str, Any] | None = None,
+    pinned_in: dict[str, Any] | None = None,
     end_in: dict[str, Any] | None = None,
 ) -> Path:
-    """START -> AGENT -> END by an ``out`` hop, END needing ``q``, ``a`` and ``json``.
+    """START -> AGENT -> END by a config hop, END needing ``q``, ``a`` and ``json``.
 
-    Unless *manifest_in* adds fields to it, the AGENT's manifest states neither a
-    response nor an output type on its in port, so the bundle's folded values are
-    the only ones the platform sees. *pinned_out* adds fields to the pinned out
-    port, and *end_in* replaces fields of END's in port.
+    The AGENT's response contract is on its in port (pinned, manifest or row).
+    *manifest_in* adds fields to the manifest's in port, *pinned_in* to the
+    pinned in port, and *end_in* replaces fields of END's in port.
     """
     manifests: dict[str, dict[str, Any]] = {
         "start": {
@@ -296,14 +283,21 @@ def _same_bundle_project(
                 {
                     "port_name": "input",
                     "port_type": "in",
-                    "request_data": {"q": "string - The question.", "a": "string - The answer."},
+                    "request_data": {
+                        "q": "string - The question.",
+                        "a": "string - The answer.",
+                    },
                     "artifact_type_input": "json",
                     **(end_in or {}),
                 }
             ],
         },
     }
-    agent: dict[str, Any] = {"id": "agent", "component_type": "AGENT"}
+    agent: dict[str, Any] = {
+        "id": "agent",
+        "component_type": "AGENT",
+        "config": {"mainflow_target_node_ref": "end"},
+    }
     if scripted:
         manifests["agent"] = {
             "name": "agent",
@@ -317,19 +311,11 @@ def _same_bundle_project(
                     **(manifest_in or {}),
                 }
             ],
-            "output_ports": [
-                {
-                    "port_name": "output",
-                    "port_type": "out",
-                    "response_data": {"a": "string - The answer."},
-                    "artifact_type_output": "json",
-                }
-            ],
         }
     else:
         agent["component_asset_id"] = "00000000-0000-0000-0000-000000000001"
     if pinned:
-        agent["component_ports"] = [_PINNED[0], {**_PINNED[1], **(pinned_out or {})}]
+        agent["component_ports"] = [{**_PINNED[0], **(pinned_in or {})}]
     nodes = [
         {"id": "start", "component_type": "START"},
         agent,
@@ -343,12 +329,10 @@ def _same_bundle_project(
     ports = [
         _port("start", "output", "out"),
         {**_port("agent", "input", "in"), **in_row},
-        {**_port("agent", "output", "out"), **out_row},
         _port("end", "input", "in"),
     ]
     edges = [
         {"source_port_id": "start.output", "target_port_id": "agent.input", "kind": "MAINFLOW"},
-        {"source_port_id": "agent.output", "target_port_id": "end.input", "kind": "MAINFLOW"},
     ]
     graph = {"nodes": nodes, "ports": ports, "edges": edges}
     (tmp_path / "orchestration.yaml").write_text(yaml.safe_dump(graph), encoding="utf-8")
@@ -358,28 +342,24 @@ def _same_bundle_project(
 _SCRIPTLESS_IN = {
     "request_data_schema": {"q": {"type": "string", "required": True}},
     "response_data_passthrough": "request_data",
+    **_IN_RESPONSE,
 }
 
 
 @pytest.mark.parametrize(
-    ("scripted", "pinned", "in_row", "out_row"),
+    ("scripted", "pinned", "in_row"),
     [
-        pytest.param(True, True, {}, {}, id="pinned"),
+        pytest.param(True, True, {}, id="pinned"),
         pytest.param(
             True,
             True,
             {"response_data_schema": {"z": "string - Ignored."}},
-            {},
             id="pinned-row-response",
         ),
-        pytest.param(True, True, {"artifact_type_output": "text"}, {}, id="pinned-row-output-type"),
-        pytest.param(False, False, _SCRIPTLESS_IN, _OUT_ROW, id="scriptless"),
+        pytest.param(True, True, {"artifact_type_output": "text"}, id="pinned-row-output-type"),
+        pytest.param(False, False, _SCRIPTLESS_IN, id="scriptless"),
         pytest.param(
-            False,
-            False,
-            {**_SCRIPTLESS_IN, "direction": "in"},
-            {**_OUT_ROW, "direction": "out"},
-            id="scriptless-with-direction",
+            False, False, {**_SCRIPTLESS_IN, "direction": "in"}, id="scriptless-with-direction"
         ),
     ],
 )
@@ -388,16 +368,13 @@ def test_projects_publish_bundles_alike_are_judged_alike(
     scripted: bool,
     pinned: bool,
     in_row: dict[str, Any],
-    out_row: dict[str, Any],
 ) -> None:
     """Each case publishes the same bundle as its control, so it gets the same verdict.
 
     A pinned node's bundled port ignores what its rows state, and ``publish``
     derives a row's direction whether or not the row spells it.
     """
-    project = _same_bundle_project(
-        tmp_path, scripted=scripted, pinned=pinned, in_row=in_row, out_row=out_row
-    )
+    project = _same_bundle_project(tmp_path, scripted=scripted, pinned=pinned, in_row=in_row)
     report = validate_orchestration(str(project), validate_scripts=False)
     assert [c.message for c in report.errors] == []
 
@@ -408,7 +385,7 @@ _A_SCHEMA = {"a": {"type": "string"}}
 
 
 @pytest.mark.parametrize(
-    ("manifest_in", "pinned_out", "end_in", "error"),
+    ("manifest_in", "pinned_in", "end_in", "error"),
     [
         pytest.param(
             {"response_data": _M},
@@ -417,7 +394,7 @@ _A_SCHEMA = {"a": {"type": "string"}}
             None,
             id="manifest-response",
         ),
-        pytest.param({"response_data": _M}, {}, {}, "'a'", id="fold-response"),
+        pytest.param({"response_data": _M}, {}, {}, "'a'", id="pinned-response"),
         pytest.param(
             {"artifact_type_output": "text"},
             {},
@@ -425,7 +402,7 @@ _A_SCHEMA = {"a": {"type": "string"}}
             None,
             id="manifest-output-type",
         ),
-        pytest.param({"artifact_type_output": "text"}, {}, {}, "text", id="fold-output-type"),
+        pytest.param({"artifact_type_output": "text"}, {}, {}, "text", id="pinned-output-type"),
         pytest.param(
             {"artifact_output_schema": _M_SCHEMA},
             {"artifact_output_schema": _A_SCHEMA},
@@ -438,31 +415,30 @@ _A_SCHEMA = {"a": {"type": "string"}}
             {"artifact_output_schema": _A_SCHEMA},
             {"artifact_input_schema": _A_SCHEMA},
             "'a'",
-            id="fold-output-schema",
+            id="pinned-output-schema",
         ),
     ],
 )
-def test_a_field_the_pinned_nodes_manifest_states_wins_over_the_fold(
+def test_a_field_the_pinned_nodes_manifest_states_wins_over_the_pinned_port(
     tmp_path: Path,
     manifest_in: dict[str, Any],
-    pinned_out: dict[str, Any],
+    pinned_in: dict[str, Any],
     end_in: dict[str, Any],
     error: str | None,
 ) -> None:
-    """The platform overlays the bundled manifest on the ports it stores, after the fold.
+    """The platform overlays the bundled manifest on the ports it stores.
 
     So a field the manifest states on the pinned node's in port is what the in
-    port forwards, not the value the out port's fold carries: END is valid when
-    it needs the manifest's value and invalid when it needs the fold's.
+    port forwards, not the pinned port's value: END is valid when it needs the
+    manifest's value and invalid when it needs the pinned one.
     """
     project = _same_bundle_project(
         tmp_path,
         scripted=True,
         pinned=True,
         in_row={},
-        out_row={},
         manifest_in=manifest_in,
-        pinned_out=pinned_out,
+        pinned_in=pinned_in,
         end_in=end_in,
     )
     report = validate_orchestration(str(project), validate_scripts=False)
@@ -470,5 +446,5 @@ def test_a_field_the_pinned_nodes_manifest_states_wins_over_the_fold(
     if error is None:
         assert messages == []
     else:
-        assert len(messages) == 1
+        assert len(messages) == 1, messages
         assert error in messages[0]

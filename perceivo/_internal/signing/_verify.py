@@ -33,12 +33,7 @@ from perceivo._internal.signing._constants import (
     SIGNATURE_PREFIX,
     SecretType,
 )
-from perceivo._internal.signing._secret import (
-    # Named ``_secret_bytes`` here for the same reason ``signer`` does: `_constants`
-    # cites ``perceivo._internal.signing.signer._secret_bytes`` and the bodies below
-    # call it under that spelling. The SAME function object ``_secret`` defines.
-    secret_to_key_bytes as _secret_bytes,
-)
+from perceivo._internal.signing._secret import secret_to_key_bytes
 from perceivo._internal.signing.canonical import (
     SigningError,
     canonical_audience,
@@ -117,7 +112,7 @@ def compute_signature(canonical_request: str, secret: SecretType) -> str:
     if not isinstance(canonical_request, str):
         raise SigningError("canonical_request must be str")
     digest = hmac.new(
-        _secret_bytes(secret), canonical_request.encode("utf-8"), hashlib.sha256
+        secret_to_key_bytes(secret), canonical_request.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     return f"{SIGNATURE_PREFIX}{digest}"
 

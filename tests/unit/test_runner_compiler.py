@@ -11,6 +11,7 @@ import yaml
 from perceivo.orchestration._builder import Orchestration
 from perceivo.runner import compiler
 from perceivo.runner.compiler import compile_orchestration, compile_project
+from perceivo.types.errors import ConfigurationError
 
 
 def _minimal_orch_dir(workspace):
@@ -241,18 +242,23 @@ _GRAPH = {
     "name": "in-memory",
     "nodes": [
         {"id": "s", "component_type": "START", "script": "s.py", "manifest": "s.yaml"},
-        {"id": "a", "component_type": "AGENT", "script": "a.py", "manifest": "a.yaml"},
+        {
+            "id": "a",
+            "component_type": "AGENT",
+            "script": "a.py",
+            "manifest": "a.yaml",
+            # The agent's Pass-through hop to END.
+            "config": {"mainflow_target_node_ref": "e"},
+        },
         {"id": "e", "component_type": "END", "script": "e.py", "manifest": "e.yaml"},
     ],
     "ports": [
         {"id": "p_s", "node_id": "s", "name": "output", "key": "output"},
         {"id": "p_a_in", "node_id": "a", "name": "input", "key": "input"},
-        {"id": "p_a_out", "node_id": "a", "name": "output", "key": "output"},
         {"id": "p_e", "node_id": "e", "name": "input", "key": "input"},
     ],
     "edges": [
         {"source_port_id": "p_s", "target_port_id": "p_a_in", "kind": "MAINFLOW"},
-        {"source_port_id": "p_a_out", "target_port_id": "p_e", "kind": "MAINFLOW"},
     ],
 }
 
@@ -341,3 +347,49 @@ def test_the_compiler_module_declares_both_entrypoints():
     assert compiler.__all__ == ["compile_orchestration", "compile_project"]
     for name in compiler.__all__:
         assert callable(getattr(compiler, name))
+
+
+# --------------------------------------------------------------------------
+# A POLICY's one extra port calls only its own component type (wiring rule D)
+# --------------------------------------------------------------------------
+
+
+def _policy_graph(callee_type: str, port_type: str = "agent") -> dict:
+    return {
+        "nodes": [
+            {"id": "s", "component_type": "START"},
+            {"id": "f", "component_type": "FSM", "config": {"mainflow_target_node_ref": "e"}},
+            {"id": "p", "component_type": "POLICY"},
+            {"id": "c", "component_type": callee_type},
+            {"id": "e", "component_type": "END"},
+        ],
+        "ports": [
+            {"id": "s_out", "node_id": "s", "key": "output", "port_type": "out"},
+            {"id": "f_in", "node_id": "f", "key": "input", "port_type": "in"},
+            {"id": "f_pol", "node_id": "f", "key": "policy", "port_type": "policy"},
+            {"id": "p_in", "node_id": "p", "key": "input", "port_type": "in"},
+            {"id": "p_x", "node_id": "p", "key": "helper", "port_type": port_type},
+            {"id": "c_in", "node_id": "c", "key": "input", "port_type": "in"},
+            {"id": "e_in", "node_id": "e", "key": "input", "port_type": "in"},
+        ],
+        "edges": [
+            {"source_port_id": "s_out", "target_port_id": "f_in", "kind": "MAINFLOW"},
+            {"source_port_id": "f_pol", "target_port_id": "p_in", "kind": "INVOKE"},
+            {"source_port_id": "p_x", "target_port_id": "c_in", "kind": "INVOKE"},
+        ],
+    }
+
+
+@pytest.mark.parametrize(("port_type", "callee"), [("agent", "AGENT"), ("tool", "TOOL")])
+def test_policy_extra_port_dispatches_to_its_callee(port_type, callee):
+    result = compile_orchestration(_policy_graph(callee, port_type))
+    (conn,) = result.shells_by_id["p"].invoke_connections["helper"]
+    assert (conn.to_node_id, conn.to_component_type) == ("c", callee)
+
+
+@pytest.mark.parametrize(
+    ("port_type", "callee"), [("agent", "TOOL"), ("agent", "FSM"), ("tool", "AGENT")]
+)
+def test_policy_extra_port_refuses_the_wrong_callee(port_type, callee):
+    with pytest.raises(ConfigurationError, match="ORCH-POLICY"):
+        compile_orchestration(_policy_graph(callee, port_type))

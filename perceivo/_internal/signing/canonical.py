@@ -33,11 +33,8 @@ from perceivo._internal.signing._header_fields import (
 )
 from perceivo._internal.signing._target import (
     # Re-exported so this module stays the documented import path:
-    # `from ...signing.canonical import canonical_path` and the two private
-    # helpers the vector tests reach for resolve here, and they are the SAME
-    # objects `_target` defines.
-    _decode_unreserved,  # noqa: F401  # re-export; the vector tests import it from here
-    _remove_dot_segments,  # noqa: F401  # re-export; the tests import it from here
+    # `from ...signing.canonical import canonical_path` resolves here, and it is
+    # the SAME object `_target` defines.
     canonical_path,
     canonical_query,
     split_target,

@@ -26,7 +26,9 @@ from perceivo.validator._port_rules import validate_port_rules
 # One defect, one finding, from validate and from the bundler
 # ---------------------------------------------------------------------------
 
-_START_TOTAL = "START must have exactly 2 ports (EXTERNAL_IN and OUT), found 3"
+#: The platform's budget refusal, as the platform words it. Its validator counts
+#: port types in any case, so an ``EXTERNAL_IN`` port counts as ``external_in``.
+_START_TOTAL = "START requires 1 'external_in' ports; found 2."
 
 
 def _scaffold(tmp_path: Path, name: str) -> Path:
@@ -65,7 +67,7 @@ def upper_trigger(tmp_path: Path) -> Path:
 @pytest.mark.parametrize("scripts", [False, True], ids=["files", "scripts"])
 def test_an_upper_case_external_port_is_one_finding(upper_trigger: Path, scripts: bool) -> None:
     report = validate_orchestration(upper_trigger, validate_scripts=scripts)
-    refused = [c.message for c in report.errors if _START_TOTAL in c.message]
+    refused = [c.message for c in report.errors if _START_TOTAL.rstrip(".") in c.message]
     assert not report.valid
     assert len(refused) == 1, [c.message for c in report.errors]
 
@@ -75,7 +77,7 @@ def test_an_upper_case_external_port_is_refused_by_the_bundler(upper_trigger: Pa
         orchestration_to_bundle(upper_trigger)
     assert caught.value.finding == _START_TOTAL
     message = str(caught.value)
-    assert message.startswith(f"Component 'start': {_START_TOTAL}. Its ports: ")
+    assert message.startswith(f"Component 'start': {_START_TOTAL.rstrip('.')}. Its ports: ")
     assert "'trigger' (type 'EXTERNAL_IN', direction IN, from orchestration.yaml)" in message
 
 
@@ -103,16 +105,14 @@ def test_a_manifest_only_external_port_is_accepted(tmp_path: Path) -> None:
         "node_start",
     )
     assert rows is not None
-    assert [c.message for c in validate_port_rules("START", rows)] == [
-        "START must have exactly 1 EXTERNAL_IN port (found 0)"
-    ]
+    assert [c.message for c in validate_port_rules("START", rows)] == [_ext_found(0)]
 
     loaded = _load_from_directory(str(project))
     assert loaded is not None
     start = next(c for c in loaded["components"] if c["component_type"] == "START")
     assert sorted(p["port_type"] for p in start["ports"]) == ["external_in", "out"]
     report = validate_orchestration(project, validate_scripts=True)
-    assert not [c.message for c in report.errors if "START must" in c.message]
+    assert not [c.message for c in report.errors if "START requires" in c.message]
     assert report.valid, [c.message for c in report.errors]
 
 
@@ -124,8 +124,9 @@ def test_rows_judge_a_component_that_cannot_be_built(
         lambda *_args: None,
     )
     report = validate_orchestration(upper_trigger, validate_scripts=True)
-    refused = [c.id for c in report.errors if _START_TOTAL in c.message]
-    assert refused == ["start/PORT-RULE-001"], [c.message for c in report.errors]
+    refused = [c.id for c in report.errors if _START_TOTAL.rstrip(".") in c.message]
+    # The platform validator judges the node's rows and reports under its own id.
+    assert refused == ["start/VAL-PORT-RULES-001"], [c.message for c in report.errors]
 
 
 # ---------------------------------------------------------------------------
@@ -141,10 +142,11 @@ def _start(*ports: tuple[str, str, str]) -> dict[str, ComponentExportData]:
 
 
 def _ext_found(n: int) -> str:
-    return f"START must have exactly 1 EXTERNAL_IN port (found {n})"
+    return f"START requires 1 'external_in' ports; found {n}."
 
 
-_OUT_FOUND_0 = "START must have exactly 1 OUT port (found 0)"
+_IN_FOUND_1 = "START requires 0 'in' ports; found 1."
+_OUT_FOUND_2 = "START requires 1 'out' ports; found 2."
 
 
 @pytest.mark.parametrize(
@@ -179,7 +181,7 @@ _OUT_FOUND_0 = "START must have exactly 1 OUT port (found 0)"
             (_EXT, _OUT, ("extra", "in", "IN")),
             True,
             None,
-            _START_TOTAL,
+            _IN_FOUND_1,
             "'external_input' (type 'external_in', direction IN, from orchestration.yaml), "
             "'output' (type 'out', direction OUT, from orchestration.yaml), "
             "'extra' (type 'in', direction IN, from orchestration.yaml)",
@@ -188,7 +190,7 @@ _OUT_FOUND_0 = "START must have exactly 1 OUT port (found 0)"
             (_EXT, _OUT, ("extra", "EXTERNAL_IN", "IN")),
             False,
             (0, 1, 2),
-            _START_TOTAL,
+            _ext_found(2),
             "'external_input' (type 'external_in', direction IN, from the manifest), "
             "'output' (type 'out', direction OUT, from the manifest), "
             "'extra' (type 'EXTERNAL_IN', direction IN, from the manifest)",
@@ -197,7 +199,7 @@ _OUT_FOUND_0 = "START must have exactly 1 OUT port (found 0)"
             (_EXT, ("output", "OUT", "OUT"), ("o2", "Out", "OUT")),
             False,
             (0, 1, 2),
-            _OUT_FOUND_0,
+            _OUT_FOUND_2,
             "'external_input' (type 'external_in', direction IN, from the manifest), "
             "'output' (type 'OUT', direction OUT, from the manifest), "
             "'o2' (type 'Out', direction OUT, from the manifest)",
@@ -206,7 +208,7 @@ _OUT_FOUND_0 = "START must have exactly 1 OUT port (found 0)"
             (_EXT, ("output", "OUT", "OUT"), ("o2", "Out", "OUT")),
             True,
             None,
-            _OUT_FOUND_0,
+            _OUT_FOUND_2,
             "'external_input' (type 'external_in', direction IN, from orchestration.yaml), "
             "'output' (type 'OUT', direction OUT, from orchestration.yaml), "
             "'o2' (type 'Out', direction OUT, from orchestration.yaml)",
@@ -266,7 +268,7 @@ def test_the_message_lists_every_port_as_bundled(ports, pinned, manifest, findin
     with pytest.raises(TerminalPortShapeError) as caught:
         reject_terminal_port_shape(components, {"c"} if pinned else set(), manifest_ports)
     assert caught.value.finding == finding
-    assert str(caught.value) == f"Component 'start': {finding}. Its ports: {listed}."
+    assert str(caught.value) == f"Component 'start': {finding.rstrip('.')}. Its ports: {listed}."
 
 
 def test_a_well_formed_terminal_is_not_refused() -> None:
@@ -305,24 +307,22 @@ def _manifest_second_external(project: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "edit", [_upper_manifest_out, _pinned_upper], ids=["upper-manifest-out", "pinned-upper"]
+)
+def test_a_port_type_in_another_case_is_refused(tmp_path: Path, edit) -> None:
+    # The platform's create step matches lower case only, so 'OUT' is not an 'out' port.
+    project = _scaffold(tmp_path, "cause")
+    edit(project)
+    with pytest.raises(TerminalPortShapeError, match="port types are lower case"):
+        orchestration_to_bundle(project)
+    report = validate_orchestration(project, validate_scripts=False)
+    assert not report.valid
+    assert any("port types are lower case" in c.message for c in report.checks)
+
+
+@pytest.mark.parametrize(
     ("edit", "finding", "listed"),
     [
-        (
-            _upper_manifest_out,
-            _OUT_FOUND_0,
-            [
-                "'external_input' (type 'external_in', direction IN, from the manifest)",
-                "'output' (type 'OUT', direction OUT, from the manifest)",
-            ],
-        ),
-        (
-            _pinned_upper,
-            _ext_found(0),
-            [
-                "'external_input' (type 'EXTERNAL_IN', direction IN, from orchestration.yaml)",
-                "'output' (type 'out', direction OUT, from orchestration.yaml)",
-            ],
-        ),
         (
             _manifest_second_external,
             _ext_found(2),
@@ -332,7 +332,7 @@ def _manifest_second_external(project: Path) -> None:
             ],
         ),
     ],
-    ids=["upper-manifest-out", "pinned-upper", "manifest-two-external"],
+    ids=["manifest-two-external"],
 )
 def test_the_message_lists_the_ports_a_project_bundles(
     tmp_path: Path, edit, finding: str, listed: list[str]
@@ -342,6 +342,6 @@ def test_the_message_lists_the_ports_a_project_bundles(
     with pytest.raises(TerminalPortShapeError) as caught:
         orchestration_to_bundle(project)
     message = str(caught.value)
-    assert message.startswith(f"Component 'start': {finding}. Its ports: ")
+    assert message.startswith(f"Component 'start': {finding.rstrip('.')}. Its ports: ")
     for item in listed:
         assert item in message, item

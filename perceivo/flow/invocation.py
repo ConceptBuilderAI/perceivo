@@ -8,9 +8,30 @@ state transitions and AGENT components use it to call tools.
 from typing import TYPE_CHECKING, Any, Optional, cast
 
 from .._internal.context import _ExecutionContext
+from ..types.errors import PortNotConnectedError
 
 if TYPE_CHECKING:
     from ..types.artifact import Artifact
+
+
+# The orchestration engine's message for an unwired port. Until the engine raises
+# PortNotConnectedError itself, this module is the single place that turns its
+# bare ValueError into the type, so components never match on message text.
+_ENGINE_NO_CONNECTION = "No connection found for port "
+
+
+def _as_port_not_connected(
+    exc: ValueError, port_names: list[str]
+) -> Optional[PortNotConnectedError]:
+    """Return the typed error if ``exc`` is the engine's unwired-port error for one of ``port_names``."""
+    if isinstance(exc, PortNotConnectedError):
+        return exc
+    message = str(exc)
+    for port_name in port_names:
+        prefix = f"{_ENGINE_NO_CONNECTION}{port_name} on node "
+        if message.startswith(prefix):
+            return PortNotConnectedError(port_name, message[len(prefix) :])
+    return None
 
 
 def _check_orchestration_context(ext: Any, function_name: str) -> None:
@@ -47,6 +68,7 @@ async def invoke(
 
     Raises:
         RuntimeError: If called from an ML service extension (not an orchestration).
+        PortNotConnectedError: If nothing is wired to ``port_name``.
 
     Example:
         ```python
@@ -66,15 +88,19 @@ async def invoke(
     """
     ext = _ExecutionContext.get_ext()
     _check_orchestration_context(ext, "perceivo.flow.invoke")
-    return cast(
-        dict[str, Any],
-        await ext.invoke_port(
+    try:
+        result = await ext.invoke_port(
             port_name=port_name,
             request_data=request_data or {},
             artifact=artifact,
             artifacts=artifacts or {},
-        ),
-    )
+        )
+    except ValueError as exc:
+        typed = _as_port_not_connected(exc, [port_name])
+        if typed is None or typed is exc:
+            raise
+        raise typed from exc
+    return cast(dict[str, Any], result)
 
 
 async def invoke_parallel(
@@ -113,6 +139,7 @@ async def invoke_parallel(
 
     Raises:
         RuntimeError: If called from an ML service extension (not an orchestration).
+        PortNotConnectedError: If nothing is wired to one of ``port_names``.
 
     Example:
         ```python
@@ -130,14 +157,18 @@ async def invoke_parallel(
     ext = _ExecutionContext.get_ext()
     _check_orchestration_context(ext, "perceivo.flow.invoke_parallel")
 
-    return cast(
-        dict[str, dict[str, Any]],
-        await ext.invoke_port_parallel(
+    try:
+        result = await ext.invoke_port_parallel(
             port_names=port_names,
             request_data=request_data or {},
             artifact=artifact,
             artifacts=artifacts or {},
             timeout_seconds=timeout_seconds,
             failure_strategy=failure_strategy,
-        ),
-    )
+        )
+    except ValueError as exc:
+        typed = _as_port_not_connected(exc, list(port_names))
+        if typed is None or typed is exc:
+            raise
+        raise typed from exc
+    return cast(dict[str, dict[str, Any]], result)

@@ -156,6 +156,18 @@ def rule9_hits(value: Any) -> int:
     return 0
 
 
+def check_rule9(path: str, bundle: Any, stem: str, rules: Iterable[int] = RULES) -> None:
+    """Refuse unless rule 9's clause occurs once, or never and rule 9 is the identity."""
+    hits = rule9_hits(bundle)
+    if hits == 0:
+        without = rewrite_bundle(bundle, stem, tuple(r for r in rules if r != 9))
+        if rule9_hits(without) == 0 and rewrite_bundle(bundle, stem, rules) == without:
+            return
+    elif hits == 1:
+        return
+    raise SystemExit(f"{path}: rule 9 clause occurs {hits} times, not already in the rule-9 form")
+
+
 def describe_repositories(text: str) -> str:
     """Rule 8: ``perceivo-<name>-<kind>`` -> ``the platform <name> <kind>``."""
 
@@ -415,9 +427,7 @@ def derive(repo: Path, commit: str) -> dict[str, bytes]:
                 f"{path}: not in the platform's canonical serialisation; refusing to vendor"
             )
         if 9 in RULES and stem == "error-handler":
-            hits = rule9_hits(json.loads(source))
-            if hits != 1:
-                raise SystemExit(f"{path}: rule 9's clause occurs {hits} times, not once")
+            check_rule9(path, json.loads(source), stem)
         vendored = serialise(rewrite_bundle(json.loads(source), stem))
         source_text = source.decode("utf-8")
         for hit in _RULE6.finditer(source_text):

@@ -1,0 +1,541 @@
+{
+  "export_version": "1.0",
+  "export_type": "orchestration",
+  "exported_at": null,
+  "orchestration": {
+    "name": "Dynamic Survey Review",
+    "description": "An agent builds the review questions for each text at run time and asks a person through a survey_mode: dynamic REVIEW (review_mode: pause, 30 minutes, then stop). The reviewer's answers come back to the agent, which publishes the decision.",
+    "runtime_config": {
+      "cpu_request": "250m",
+      "cpu_limit": "500m",
+      "memory_request": "256Mi",
+      "memory_limit": "512Mi",
+      "gpu_limit": "0"
+    }
+  },
+  "components": {
+    "c_start": {
+      "asset_id": null,
+      "name": "Dynamic Survey Review Start",
+      "category": "START",
+      "description": "Takes the text to review and the audience it is for, and refuses an empty text before a reviewer is ever asked about it.",
+      "short_description": "Take the text and its audience.",
+      "tags": [
+        "sample",
+        "review",
+        "dynamic-survey",
+        "human-in-the-loop",
+        "start"
+      ],
+      "config": {
+        "port_order": [
+          "trigger",
+          "output"
+        ],
+        "detected_endpoints": []
+      },
+      "additional_packages": null,
+      "requires_gpu": false,
+      "artifact_type_input": null,
+      "artifact_type_output": null,
+      "script": "import perceivo\n\n\n@perceivo.start\nasync def dynamic_survey_review_start(input: perceivo.primitives.StartInput) -> perceivo.primitives.StartOutput:\n    \"\"\"Pass the text and its audience on, refusing an empty text.\n\n    A review holds a person's attention (and, in stop mode, a checkpoint), so a\n    run with nothing worth reviewing fails here rather than at the reviewer.\n    \"\"\"\n    text = str(input.request_data[\"text\"] or \"\").strip()\n    audience = str(input.request_data[\"audience\"] or \"\").strip()\n    if not text:\n        raise ValueError(\"text is required and must not be empty\")\n    return perceivo.primitives.StartOutput(\n        artifact=None,\n        response_data={\"text\": text, \"audience\": audience or \"a general reader\"},\n    )\n",
+      "manifest_yaml": "extension_type: start\nname: Dynamic Survey Review Start\ndescription: >\n  Takes the text to review and the audience it is for, and refuses an empty\n  text before a reviewer is ever asked about it.\n\ninput_ports:\n  - port_name: trigger\n    port_type: external_in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      text: {type: string, required: true, description: \"The text a person will review.\"}\n      audience: {type: string, required: true, description: \"Who the text is for; the questions name it.\"}\n\noutput_ports:\n  - port_name: output\n    port_type: out\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      text: {type: string, description: \"The text, trimmed.\"}\n      audience: {type: string, description: \"The audience, trimmed.\"}\n\ninput_parameters: []\nrequired_secrets: []\n",
+      "ports": [
+        {
+          "direction": "IN",
+          "key": "trigger",
+          "label": "Trigger",
+          "port_type": "external_in",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "audience": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "response_data_schema": null,
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        },
+        {
+          "direction": "OUT",
+          "key": "output",
+          "label": "Output",
+          "port_type": "out",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": null,
+          "response_data_schema": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "audience": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        }
+      ],
+      "fsm_states": [],
+      "is_template_clone": false,
+      "template_source_id": null,
+      "is_prebuilt_reference": false,
+      "prebuilt_asset_id": null
+    },
+    "c_agent": {
+      "asset_id": null,
+      "name": "Survey Builder Agent",
+      "category": "AGENT",
+      "description": "Builds the review questions for this text at run time, asks a person through the dynamic-survey REVIEW, and returns the decision.",
+      "short_description": "Build the questions and ask a person.",
+      "tags": [
+        "sample",
+        "review",
+        "dynamic-survey",
+        "human-in-the-loop",
+        "agent"
+      ],
+      "config": {
+        "port_order": [
+          "input",
+          "review"
+        ],
+        "detected_endpoints": [],
+        "port_sides": {
+          "input": "left",
+          "review": "bottom"
+        }
+      },
+      "additional_packages": null,
+      "requires_gpu": false,
+      "artifact_type_input": null,
+      "artifact_type_output": null,
+      "script": "import perceivo\n\nLONG_TEXT_CHARS = 600\n\n\ndef build_survey(text, audience):\n    \"\"\"The questions for this text. Deterministic: no clock, no randomness, no I/O.\n\n    In stop mode the run resumes by replaying this agent from the top, so the\n    same input must build the same survey on both passes.\n    \"\"\"\n    questions = [\n        {\n            \"id\": \"q_approved\",\n            \"name\": \"approved\",\n            \"type\": \"BOOLEAN\",\n            \"label\": f\"Is this ready to send to {audience}?\",\n            \"required\": True,\n        },\n        {\n            \"id\": \"q_tone\",\n            \"name\": \"tone\",\n            \"type\": \"SINGLE_CHOICE\",\n            \"label\": f\"How does the tone land for {audience}?\",\n            \"required\": True,\n            \"options\": [\n                {\"value\": \"right\", \"label\": \"Right for the audience\"},\n                {\"value\": \"too_formal\", \"label\": \"Too formal\"},\n                {\"value\": \"too_casual\", \"label\": \"Too casual\"},\n            ],\n        },\n    ]\n    if len(text) > LONG_TEXT_CHARS:\n        questions.append(\n            {\n                \"id\": \"q_shorten\",\n                \"name\": \"shorten\",\n                \"type\": \"BOOLEAN\",\n                \"label\": f\"The text is {len(text)} characters. Should it be shortened?\",\n                \"required\": True,\n            }\n        )\n    questions.append(\n        {\n            \"id\": \"q_feedback\",\n            \"name\": \"feedback\",\n            \"type\": \"TEXT_LONG\",\n            \"label\": \"What should change?\",\n            \"required\": False,\n        }\n    )\n    return questions\n\n\n@perceivo.agent\nasync def survey_builder_agent(input: perceivo.primitives.AgentInput) -> perceivo.primitives.AgentOutput:\n    \"\"\"Ask a person the questions this text needs, and return their answers.\"\"\"\n    text = input.request_data[\"text\"]\n    audience = input.request_data[\"audience\"]\n    survey = build_survey(text, audience)\n\n    # The REVIEW is survey_mode: dynamic, so the questions travel with the call.\n    # In pause or stop mode this returns the answers, keyed by question name.\n    result = await perceivo.flow.invoke(\n        port_name=\"review\",\n        request_data={\"survey_spec\": survey, \"content\": text},\n    )\n    answers = result.get(\"response_data\") if isinstance(result, dict) else None\n    if not isinstance(answers, dict) or not isinstance(answers.get(\"approved\"), bool):\n        # A continue-mode override returns a pending handle, not answers. This\n        # agent needs the decision, so it fails rather than guessing one.\n        raise RuntimeError(\n            \"REVIEW_UNDECIDED: the review returned no 'approved' answer; \"\n            \"this agent needs review_mode pause or stop\"\n        )\n\n    return perceivo.primitives.AgentOutput(\n        artifact=None,\n        response_data={\n            \"approved\": answers[\"approved\"],\n            \"tone\": str(answers.get(\"tone\") or \"\"),\n            \"shorten\": answers.get(\"shorten\") is True,\n            \"feedback\": str(answers.get(\"feedback\") or \"\"),\n            \"question_count\": len(survey),\n        },\n        conversation_log=\"\",\n    )\n",
+      "manifest_yaml": "extension_type: agent\nname: Survey Builder Agent\ndescription: >\n  Builds the review questions for this text at run time, asks a person through\n  the dynamic-survey REVIEW, and returns the decision.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      text: {type: string, required: true, description: \"The text to review.\"}\n      audience: {type: string, required: true, description: \"Who the text is for.\"}\n    response_data:\n      approved: {type: boolean, description: \"The reviewer's decision.\"}\n      tone: {type: string, description: \"The reviewer's tone verdict: right, too_formal or too_casual.\"}\n      shorten: {type: boolean, description: \"Whether the reviewer asked for a shorter text; false when the question was not asked.\"}\n      feedback: {type: string, description: \"The reviewer's free-text feedback, empty when none.\"}\n      question_count: {type: integer, description: \"How many questions this run asked.\"}\n\nreview_ports:\n  - port_name: review\n    port_type: review\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      survey_spec: {type: array, required: true, description: \"The questions built for this text.\"}\n      content: {type: string, required: true, description: \"The text the reviewer sees.\"}\n    response_data_contract: dynamic\n    response_data_contract_reason: >\n      The answers are keyed by the names of the questions this agent builds at\n      run time: approved, tone and feedback always, shorten only for a long text.\n\ninput_parameters: []\nrequired_secrets: []\n",
+      "ports": [
+        {
+          "direction": "IN",
+          "key": "input",
+          "label": "Input",
+          "port_type": "in",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": {
+            "text": {
+              "type": "string",
+              "required": true
+            },
+            "audience": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "response_data_schema": {
+            "approved": {
+              "type": "boolean",
+              "required": true
+            },
+            "tone": {
+              "type": "string",
+              "required": true
+            },
+            "shorten": {
+              "type": "boolean",
+              "required": true
+            },
+            "feedback": {
+              "type": "string",
+              "required": true
+            },
+            "question_count": {
+              "type": "integer",
+              "required": true
+            }
+          },
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        },
+        {
+          "direction": "OUT",
+          "key": "review",
+          "label": "Review",
+          "port_type": "review",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": {
+            "survey_spec": {
+              "type": "array",
+              "required": true
+            },
+            "content": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "response_data_schema": null,
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        }
+      ],
+      "fsm_states": [],
+      "is_template_clone": false,
+      "template_source_id": null,
+      "is_prebuilt_reference": false,
+      "prebuilt_asset_id": null
+    },
+    "c_review": {
+      "asset_id": null,
+      "name": "Dynamic Survey Review",
+      "category": "REVIEW",
+      "description": "Asks a person the questions its caller sends. The survey is not fixed in this manifest: survey_mode is dynamic, so the calling agent builds it per run.",
+      "short_description": "Ask the questions the caller sends.",
+      "tags": [
+        "sample",
+        "review",
+        "dynamic-survey",
+        "human-in-the-loop",
+        "review"
+      ],
+      "config": {
+        "port_order": [
+          "input"
+        ],
+        "detected_endpoints": [],
+        "port_sides": {
+          "input": "top"
+        }
+      },
+      "additional_packages": null,
+      "requires_gpu": false,
+      "artifact_type_input": null,
+      "artifact_type_output": null,
+      "script": "",
+      "manifest_yaml": "extension_type: review\nname: Dynamic Survey Review\ndescription: >\n  Asks a person the questions its caller sends. The survey is not fixed in this\n  manifest: survey_mode is dynamic, so the calling agent builds it per run.\n\nsurvey_mode: dynamic           # no survey_spec here; the caller sends it\nreview_mode: pause             # wait with the run live ...\npause_timeout_minutes: 30      # ... for up to 30 minutes, then convert to stop\n# review_assignment is omitted: the person who submitted the run is asked.\n# The node Inspector or the run-submit dialog can name a user or group.\n\n# One port, direction IN: the agent's review port INVOKEs it. request_data is\n# what the reviewer sees plus the caller's survey; the answers come back on\n# this port, keyed by the question names the caller chose.\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      survey_spec: {type: array, required: true, description: \"The questions, built by the caller.\"}\n      content: {type: string, required: true, description: \"The text the reviewer sees.\"}\n    response_data_contract: dynamic\n    response_data_contract_reason: >\n      The keys are the names of the questions the caller sends in survey_spec,\n      so they differ from run to run.\n\ninput_parameters: []\nrequired_secrets: []\n",
+      "ports": [
+        {
+          "direction": "IN",
+          "key": "input",
+          "label": "Input",
+          "port_type": "in",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": {
+            "survey_spec": {
+              "type": "array",
+              "required": true
+            },
+            "content": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "response_data_schema": null,
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        }
+      ],
+      "fsm_states": [],
+      "is_template_clone": false,
+      "template_source_id": null,
+      "is_prebuilt_reference": false,
+      "prebuilt_asset_id": null
+    },
+    "c_end": {
+      "asset_id": null,
+      "name": "Dynamic Survey Review End",
+      "category": "END",
+      "description": "Publishes the reviewer's decision as the run result.",
+      "short_description": "Publish the decision.",
+      "tags": [
+        "sample",
+        "review",
+        "dynamic-survey",
+        "human-in-the-loop",
+        "end"
+      ],
+      "config": {
+        "port_order": [
+          "input",
+          "result"
+        ],
+        "detected_endpoints": []
+      },
+      "additional_packages": null,
+      "requires_gpu": false,
+      "artifact_type_input": null,
+      "artifact_type_output": null,
+      "script": "import perceivo\n\n\n@perceivo.end\nasync def dynamic_survey_review_end(input: perceivo.primitives.EndInput) -> perceivo.primitives.EndOutput:\n    \"\"\"Publish the reviewer's decision.\"\"\"\n    return perceivo.primitives.EndOutput(\n        artifact=None,\n        response_data={\n            \"approved\": input.response_data[\"approved\"],\n            \"tone\": input.response_data[\"tone\"],\n            \"shorten\": input.response_data[\"shorten\"],\n            \"feedback\": input.response_data[\"feedback\"],\n            \"question_count\": input.response_data[\"question_count\"],\n        },\n    )\n",
+      "manifest_yaml": "extension_type: end\nname: Dynamic Survey Review End\ndescription: >\n  Publishes the reviewer's decision as the run result.\n\ninput_ports:\n  - port_name: input\n    port_type: in\n    artifact_type_input: none\n    artifact_type_output: none\n    request_data:\n      approved: {type: boolean, required: true, description: \"The reviewer's decision.\"}\n      tone: {type: string, required: true, description: \"The tone verdict.\"}\n      shorten: {type: boolean, required: true, description: \"Whether a shorter text was asked for.\"}\n      feedback: {type: string, required: true, description: \"Free-text feedback.\"}\n      question_count: {type: integer, required: true, description: \"How many questions were asked.\"}\n\noutput_ports:\n  - port_name: result\n    port_type: external_out\n    artifact_type_input: none\n    artifact_type_output: none\n    response_data:\n      approved: {type: boolean, description: \"The reviewer's decision.\"}\n      tone: {type: string, description: \"The tone verdict.\"}\n      shorten: {type: boolean, description: \"Whether a shorter text was asked for.\"}\n      feedback: {type: string, description: \"Free-text feedback.\"}\n      question_count: {type: integer, description: \"How many questions were asked.\"}\n\ninput_parameters: []\nrequired_secrets: []\n",
+      "ports": [
+        {
+          "direction": "IN",
+          "key": "input",
+          "label": "Input",
+          "port_type": "in",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": {
+            "approved": {
+              "type": "boolean",
+              "required": true
+            },
+            "tone": {
+              "type": "string",
+              "required": true
+            },
+            "shorten": {
+              "type": "boolean",
+              "required": true
+            },
+            "feedback": {
+              "type": "string",
+              "required": true
+            },
+            "question_count": {
+              "type": "integer",
+              "required": true
+            }
+          },
+          "response_data_schema": null,
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        },
+        {
+          "direction": "OUT",
+          "key": "result",
+          "label": "Result",
+          "port_type": "external_out",
+          "contract": {},
+          "tool_call": false,
+          "post_tool_contract": null,
+          "base_schema": null,
+          "artifact_type_constraint": null,
+          "allowed_states": null,
+          "request_data_schema": null,
+          "response_data_schema": {
+            "approved": {
+              "type": "boolean",
+              "required": true
+            },
+            "tone": {
+              "type": "string",
+              "required": true
+            },
+            "shorten": {
+              "type": "boolean",
+              "required": true
+            },
+            "feedback": {
+              "type": "string",
+              "required": true
+            },
+            "question_count": {
+              "type": "integer",
+              "required": true
+            }
+          },
+          "artifact_type_input": "none",
+          "artifact_type_output": "none",
+          "artifact_input_schema": null,
+          "artifact_output_schema": null,
+          "multi_artifact": false,
+          "artifact_types": [
+            "none"
+          ]
+        }
+      ],
+      "fsm_states": [],
+      "is_template_clone": false,
+      "template_source_id": null,
+      "is_prebuilt_reference": false,
+      "prebuilt_asset_id": null
+    }
+  },
+  "nodes": [
+    {
+      "local_id": "node_0",
+      "name": "START",
+      "component_ref": "c_start",
+      "component_asset_id": null,
+      "config": {},
+      "position": {
+        "x": 60,
+        "y": 260
+      }
+    },
+    {
+      "local_id": "node_1",
+      "name": "Survey Builder Agent",
+      "component_ref": "c_agent",
+      "component_asset_id": null,
+      "config": {
+        "port_sides": {
+          "input": "left",
+          "review": "bottom"
+        },
+        "mainflow_target_node_ref": "node_3"
+      },
+      "position": {
+        "x": 360,
+        "y": 260
+      }
+    },
+    {
+      "local_id": "node_2",
+      "name": "Dynamic Survey Review",
+      "component_ref": "c_review",
+      "component_asset_id": null,
+      "config": {},
+      "position": {
+        "x": 360,
+        "y": 480
+      }
+    },
+    {
+      "local_id": "node_3",
+      "name": "END",
+      "component_ref": "c_end",
+      "component_asset_id": null,
+      "config": {},
+      "position": {
+        "x": 660,
+        "y": 260
+      }
+    }
+  ],
+  "ports": [
+    {
+      "node_ref": "node_0",
+      "component_port_key": "trigger",
+      "component_port_direction": "IN",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_0",
+      "component_port_key": "output",
+      "component_port_direction": "OUT",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_1",
+      "component_port_key": "input",
+      "component_port_direction": "IN",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_1",
+      "component_port_key": "review",
+      "component_port_direction": "OUT",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_2",
+      "component_port_key": "input",
+      "component_port_direction": "IN",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_3",
+      "component_port_key": "input",
+      "component_port_direction": "IN",
+      "alias": null,
+      "effective_contract": null
+    },
+    {
+      "node_ref": "node_3",
+      "component_port_key": "result",
+      "component_port_direction": "OUT",
+      "alias": null,
+      "effective_contract": null
+    }
+  ],
+  "edges": [
+    {
+      "source_port_index": 1,
+      "target_port_index": 2,
+      "edge_kind": "MAINFLOW"
+    },
+    {
+      "source_port_index": 3,
+      "target_port_index": 4,
+      "edge_kind": "INVOKE"
+    }
+  ],
+  "secrets_required": [],
+  "new_name": "Dynamic Survey Review",
+  "organization_id": null,
+  "import_as_draft": false
+}
